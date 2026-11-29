@@ -1,0 +1,42 @@
+# pico2lc
+
+> **Status: Draft (Pre-hardware)**
+> Not yet verified on real hardware. Specifications, file layouts, and APIs may change.
+> Project name `pico2lc` is provisional (alternative: `pico2launcher`).
+
+A minimal, single-file app launcher for **Raspberry Pi Pico 2 W (WH)** and **Waveshare Pico-LCD-1.3**, designed so that both humans and AI can write apps by reading a single specification document.
+
+Raspberry Pi Pico 2 W（WH）と Waveshare Pico-LCD-1.3 向けのシンプルなランチャーシステムです。1つの仕様書を読むだけで、人間でもAIでも「1ファイル = 1アプリ」を書けることを目指しています。
+
+<!-- TODO: Add hardware photo / menu demo GIF after real-device verification -->
+
+## Key Concepts
+
+- **One file = one app:** Drop a single `.py` file into `/apps` to add an app; delete it to remove.
+- **Minimal `ctx` API:** Apps only touch `ctx` (`screen`, `input`, `net`, `storage`, `time`, `power`) — no direct pins, SPI, Wi-Fi, or secrets.
+- **Offline-first boot:** The launcher shows the menu immediately without blocking on Wi-Fi.
+- **AI-friendly spec:** Clear rules, explicit constraints, and a pre-finish checklist in `docs/APP_SPEC.md`.
+
+## Target Hardware
+
+- **Board:** Raspberry Pi Pico 2 W / Pico 2 WH (RP2350, MicroPython Pico 2 W build)
+- **Display:** Waveshare Pico-LCD-1.3 (240x240 IPS LCD, joystick + 4 buttons)
+
+## Documentation
+
+| Document | Audience | Description |
+|---|---|---|
+| [docs/APP_SPEC.md](docs/APP_SPEC.md) | App authors (Human / AI) | Minimal API & rules to write an app (English) |
+| [docs/APP_SPEC.ja.md](docs/APP_SPEC.ja.md) | App authors (Human / AI) | アプリ作成向けの仕様書・ルール（日本語） |
+| [docs/LAUNCHER_DESIGN.md](docs/LAUNCHER_DESIGN.md) | Launcher developers | Internal architecture & hardware verification plan (Japanese) |
+
+## Planned Device Layout
+
+```text
+/main.py            Entry point (starts the launcher)
+/launcher/          Core modules (display, inputs, net, power, storage, menu, ctx)
+/config.py          Wi-Fi, server URL, token, timeouts (gitignored)
+/config.example.py  Template for config.py
+/apps/              User apps (one .py file per app)
+/data/              Per-app JSON storage
+/assets/            Bitmap fonts and built-in icons
