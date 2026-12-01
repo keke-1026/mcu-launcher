@@ -1,4 +1,3 @@
-# Wi-Fi, HTTP, NTP.  UNVERIFIED on real hardware.
 import json
 import time
 
@@ -17,45 +16,126 @@ RESYNC_MS = 24 * 3600 * 1000
 
 
 class Net:
-    def __init__(self, cfg):
+    def __init__(self, cfg, ssid=None, password=None):
         self._cfg = cfg
+        self._ssid = ssid if ssid else getattr(cfg, "WIFI_SSID", "")
+        self._password = password if password is not None else getattr(cfg, "WIFI_PASSWORD", "")
         self._wlan = network.WLAN(network.STA_IF)
         self._wlan.active(True)
         self._last_connect = None
-        self._synced_at = None          # ticks_ms of last successful sync
+        self._synced_at = None
         self._last_sync_try = None
         self._timeout_s = getattr(cfg, "NET_TIMEOUT_MS", 5000) / 1000
 
-    # --- background work, called from poll() ---
     def tick(self):
         now = time.ticks_ms()
         if not self._wlan.isconnected():
+            if not self._ssid:
+                return
             if self._last_connect is None or time.ticks_diff(now, self._last_connect) >= RETRY_MS:
                 self._last_connect = now
                 try:
-                    self._wlan.connect(self._cfg.WIFI_SSID, self._cfg.WIFI_PASSWORD)
+                    self._wlan.connect(self._ssid, self._password)
                 except Exception:
                     pass
             return
         due = self._synced_at is None or time.ticks_diff(now, self._synced_at) >= RESYNC_MS
         if due and (self._last_sync_try is None or time.ticks_diff(now, self._last_sync_try) >= SYNC_RETRY_MS):
             self._last_sync_try = now
-            self._sync_time()
+            self.sync_time()
 
-    def _sync_time(self):
-        # ntptime.settime() blocks for up to its socket timeout (about 1 s).
+    def sync_time(self):
+        if not self._wlan.isconnected():
+            return False
         try:
             import ntptime
             ntptime.host = NTP_HOST
-            ntptime.settime()               # sets the RTC to UTC
+            ntptime.settime()
             self._synced_at = time.ticks_ms()
+            return True
         except Exception:
-            pass
+            return False
+
+    def _sync_time(self):
+        return self.sync_time()
+
+    def scan_wifi(self):
+        self._wlan.active(True)
+        try:
+            raw = self._wlan.scan()
+        except Exception:
+            return []
+        best = {}
+        for item in raw:
+            try:
+                ssid = item[0].decode("utf-8", "ignore").strip()
+                rssi = item[3]
+                auth = item[4]
+                if not ssid:
+                    continue
+                if ssid not in best or rssi > best[ssid][0]:
+                    best[ssid] = (rssi, auth)
+            except Exception:
+                pass
+        res = [(k, v[0], v[1]) for k, v in best.items()]
+        res.sort(key=lambda x: x[1], reverse=True)
+        return res
+
+    def connect_now(self, ssid, password, timeout_ms=10000):
+        self._ssid = ssid
+        self._password = password
+        self._wlan.active(True)
+        try:
+            if self._wlan.isconnected():
+                self._wlan.disconnect()
+                time.sleep_ms(200)
+            if password:
+                self._wlan.connect(ssid, password)
+            else:
+                self._wlan.connect(ssid)
+        except Exception:
+            return False
+
+        start = time.ticks_ms()
+        while time.ticks_diff(time.ticks_ms(), start) < timeout_ms:
+            if self._wlan.isconnected():
+                self._synced_at = None
+                self._last_sync_try = None
+                return True
+            time.sleep_ms(200)
+        return False
+
+    def current_ssid(self):
+        return self._ssid
 
     def wifi_state(self):
         return "ok" if self._wlan.isconnected() else "off"
 
-    # --- app-facing API (ctx.net) ---
+    def wifi_rssi(self):
+        if not self._wlan.isconnected():
+            return None
+        try:
+            rssi = self._wlan.status("rssi")
+            if isinstance(rssi, int) and rssi < 0:
+                return rssi
+        except Exception:
+            pass
+        return None
+
+    def wifi_bars(self):
+        if not self._wlan.isconnected():
+            return 0
+        rssi = self.wifi_rssi()
+        if rssi is None:
+            return 1
+        if rssi >= -55:
+            return 4
+        if rssi >= -67:
+            return 3
+        if rssi >= -78:
+            return 2
+        return 1
+
     def connected(self):
         return self._wlan.isconnected()
 
@@ -71,7 +151,7 @@ class Net:
             try:
                 r = requests.request(method, url, data=body, headers=headers,
                                      timeout=self._timeout_s)
-            except TypeError:               # this requests build has no timeout argument
+            except TypeError:
                 r = requests.request(method, url, data=body, headers=headers)
             if r.status_code < 200 or r.status_code >= 300:
                 return None
@@ -93,8 +173,6 @@ class Net:
 
 
 class Clock:
-    """ctx.time"""
-
     def __init__(self, net):
         self._net = net
 
