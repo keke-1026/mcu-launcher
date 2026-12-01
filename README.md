@@ -1,6 +1,20 @@
 # MCULauncher
 
 > **Status: Draft (Pre-hardware)**
+> 追記 : 2026/12/02 1:20⇩
+> 変更点
+> ・アプリを時計､設定のみに
+> ・ﾆﾎﾝｺﾞフォント(美咲)
+> ・SVGを指定の方法で文字列にしアイコンと使用
+> ・時計アプリにタイマー､ストップウォッチ追加
+> ・WiFiかえれるように
+> ・明るさ､自動スリープ秒数の設定変更可能に
+> ・RAM空き､保存容量空き､WiFi､IP､フォント､稼働時間の詳細が見えるように
+> ・ホーム画面でYキーをおすとスリープに
+> ・時刻を右上､WiFiの強さを左上に出すように
+> ・ホーム画面移動時にアニメーションを付けた
+> 以上↑
+>  
 > Not yet verified on real hardware. Specifications, file layouts, and APIs may change.
 > The code in this repository has **not been run on real hardware yet.** Pin numbers, the display init sequence, and the font are unverified.
 
