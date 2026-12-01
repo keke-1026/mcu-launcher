@@ -1,0 +1,7 @@
+config.py
+__pycache__/
+*.pyc
+data/*.json
+data/*.tmp
+.DS_Store
+.vscode/

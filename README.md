@@ -1,8 +1,8 @@
-# pico2lc
+# MCULauncher
 
 > **Status: Draft (Pre-hardware)**
 > Not yet verified on real hardware. Specifications, file layouts, and APIs may change.
-> Project name `pico2lc` is provisional (alternative: `pico2launcher`).
+> The code in this repository has **not been run on real hardware yet.** Pin numbers, the display init sequence, and the font are unverified.
 
 A minimal, single-file app launcher for **Raspberry Pi Pico 2 W (WH)** and **Waveshare Pico-LCD-1.3**, designed so that both humans and AI can write apps by reading a single specification document.
 
@@ -40,3 +40,17 @@ Raspberry Pi Pico 2 W（WH）と Waveshare Pico-LCD-1.3 向けのシンプルな
 /apps/              User apps (one .py file per app)
 /data/              Per-app JSON storage
 /assets/            Bitmap fonts and built-in icons
+```
+
+## Install
+
+1. Flash the MicroPython **Pico 2 W** build (hold BOOTSEL, plug in USB, drop the `.uf2`).
+2. Copy `config.example.py` to `config.py` and fill it in.
+3. Copy `main.py`, `config.py`, `launcher/`, `apps/`, `data/` to the device root (Thonny, `mpremote`, etc.).
+4. Reset the board.
+
+## Trademark
+
+Raspberry Pi is a trademark of Raspberry Pi Ltd. This project is not affiliated with or endorsed by Raspberry Pi Ltd.
+
+Raspberry Piは、Raspberry Pi Ltdの商標です。このプロジェクトは、Raspberry Pi Ltdとは関係がなく、承認も受けていません。

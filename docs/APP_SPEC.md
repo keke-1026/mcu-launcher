@@ -1,7 +1,7 @@
-# pico2lc App Specification (Draft v0.2.1 / Pre-hardware)
+# MCULauncher App Specification (Draft v0.2.1 / Pre-hardware)
 
 > **Status: Draft.** Not yet verified on real hardware. Function names, numbers, and rules may change.
-> Project name `pico2lc` is provisional (alternative: `pico2launcher`).
+> Project name: **MCULauncher** (repository: `mcu-launcher`). Raspberry Pi is a trademark of Raspberry Pi Ltd; this project is not affiliated with or endorsed by Raspberry Pi Ltd.
 
 Read only this document and write **one `.py` file** at `/apps/<app_name>.py`. Do not read or modify the launcher.
 
