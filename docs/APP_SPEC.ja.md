@@ -1,6 +1,9 @@
 # MCULauncher アプリ仕様書（Draft v0.2.1 / 未実機確認）
 
-この文書だけを読み、`/apps/<app_name>.py` を **1ファイル** 作成する。ランチャー本体は参照・変更しない。
+> **状態：下書き。** まだ実機で確認していません。関数名、数値、ルールは変わる可能性があります。
+> プロジェクト名：**MCULauncher**（リポジトリ：`mcu-launcher`）。Raspberry Piは、Raspberry Pi Ltdの商標です。このプロジェクトは、Raspberry Pi Ltdとは関係がなく、承認も受けていません。
+
+この文書だけを読み、`/apps/<app_name>.py` を **1ファイル** 作成する。ランチャー本体は参照・変更しない。（English: [APP_SPEC.md](APP_SPEC.md)）
 
 ## 環境・配置
 
@@ -43,6 +46,8 @@
 | 1 | 30 | 15 | 15 |
 | 2 | 15 | 7 | 7 |
 | 3 | 10 | 5 | 5 |
+
+**フォントの現状:** 今のランチャーには仮のフォント（ASCIIのみ、8×16px）しか入っていません。日本語フォントを入れるまで、日本語の文字は空の四角で描かれます（「未決定のこと」を参照）。それでも、アプリは上の基準で書いてください。
 
 ### `ctx.input`（入力）
 
@@ -90,4 +95,85 @@
 - [ ] 色は `rgb()` か定数のみ、レイアウトは `text_width()` と文字サイズ表を使う
 - [ ] 許可モジュール以外・ハード直接操作・秘密情報を含まない
 
-（※ここに既存の「最小の例」「定型メッセージ送信の例」をそのまま配置する）
+## 例
+
+### 最小の例
+
+```python
+import time
+
+NAME = "Hello"
+
+def run(ctx):
+    s = ctx.screen
+    s.clear()
+    s.text("Hello", 80, 110, s.WHITE, 2)
+    s.show()
+    while True:
+        if ctx.input.poll() == "back":   # アプリを終わる
+            return
+        time.sleep_ms(20)
+```
+
+### 定型メッセージを選んで送る
+
+```python
+import time
+
+NAME = "送信"
+PRESETS = ["帰宅", "今から行く", "ありがとう"]
+
+def draw(ctx, index):
+    s = ctx.screen
+    s.clear()
+    for i, p in enumerate(PRESETS):
+        color = s.GREEN if i == index else s.WHITE   # 選択中は緑
+        s.text(p, 20, 40 + i * 40, color, 2)
+    s.show()
+
+def draw_message(ctx, msg):
+    s = ctx.screen
+    s.clear()
+    x = (s.width - s.text_width(msg, 2)) // 2        # 中央寄せ
+    s.text(msg, x, 110, s.WHITE, 2)
+    s.show()
+
+def run(ctx):
+    index = 0
+    result_until = None          # 結果表示中でなければ None
+    draw(ctx, index)
+    while True:
+        e = ctx.input.poll()
+        if e == "back":
+            return
+
+        if result_until is not None:
+            # 結果表示中：止まらずに待つ
+            if time.ticks_diff(time.ticks_ms(), result_until) >= 0:
+                result_until = None
+                draw(ctx, index)
+        elif e == "down":
+            index = (index + 1) % len(PRESETS)
+            draw(ctx, index)
+        elif e == "up":
+            index = (index - 1) % len(PRESETS)
+            draw(ctx, index)
+        elif e == "press":
+            draw_message(ctx, "送信中...")            # 通信の前に表示する
+            res = ctx.net.post_json("/send", {"text": PRESETS[index]})
+            draw_message(ctx, "OK" if res is not None else "NG")   # is not None で確認する
+            result_until = time.ticks_add(time.ticks_ms(), 800)    # 800ms、止まらずに待つ
+
+        time.sleep_ms(20)
+```
+
+## 未決定のこと（実機で確定する）
+
+- 日本語ビットマップフォントの選定と収録文字（上の文字サイズの基準が決まる）
+- `"back"` に割り当てる物理ボタン（長押し案。今のコードは仮にYボタン）
+- ランチャー稼働中の実際の空きRAM（`gc.mem_free()`）と、単一確保の上限
+- 通信タイムアウトの最終値と、通信中に `"back"` で中断できるようにするか
+- `ctx.input` に方向キーの自動リピートや `held(name)` を足すか
+- `ctx.screen` にアイコン描画の補助関数を足すか
+- 無操作の消灯時間、復帰の押下を消費する挙動、深いスリープ（電池での消費電流を測ってから）
+- ボタンをタイマー割り込みで裏から読み、`ctx.net` 中の押下を失わずキューに溜めるか

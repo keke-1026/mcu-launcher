@@ -3,7 +3,7 @@
 > **Status: Draft.** Not yet verified on real hardware. Function names, numbers, and rules may change.
 > Project name: **MCULauncher** (repository: `mcu-launcher`). Raspberry Pi is a trademark of Raspberry Pi Ltd; this project is not affiliated with or endorsed by Raspberry Pi Ltd.
 
-Read only this document and write **one `.py` file** at `/apps/<app_name>.py`. Do not read or modify the launcher.
+Read only this document and write **one `.py` file** at `/apps/<app_name>.py`. Do not read or modify the launcher. (日本語版: [APP_SPEC.ja.md](APP_SPEC.ja.md))
 
 ## Target & Placement
 
@@ -51,6 +51,8 @@ The only API an app may use.
 | 1 | 30 | 15 | 15 |
 | 2 | 15 | 7 | 7 |
 | 3 | 10 | 5 | 5 |
+
+**Font status:** the launcher currently ships only a placeholder font (ASCII, 8 x 16 px). Japanese characters are drawn as empty boxes until a Japanese bitmap font is installed (see Open Decisions). Write apps against the metrics above anyway.
 
 ### `ctx.input` (Controls)
 
