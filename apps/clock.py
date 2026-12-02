@@ -160,14 +160,14 @@ def run(ctx):
                 m, sc = cur_s // 60, cur_s % 60
                 if e == "up":
                     if edit_sec:
-                        sc = (sc + 10) % 60
+                        sc = (sc + 1) % 60
                     else:
                         m = (m + 1) % 100
                     tm.set_duration((m * 60 + sc) * 1000)
                     dirty = True
                 elif e == "down":
                     if edit_sec:
-                        sc = (sc - 10) % 60
+                        sc = (sc - 1) % 60
                     else:
                         m = (m - 1) % 100
                     tm.set_duration((m * 60 + sc) * 1000)
@@ -216,4 +216,4 @@ def run(ctx):
             s.show()
             dirty = False
 
-        time.sleep_ms(15)
+#         time.sleep_ms(15)

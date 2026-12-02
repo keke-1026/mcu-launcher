@@ -1,4 +1,5 @@
 import gc
+import time
 
 import config
 from launcher.ctx import Ctx
@@ -7,7 +8,21 @@ from launcher.inputs import Input
 from launcher.net import Clock, Net
 from launcher.power import Power
 from launcher.storage import Storage
-from launcher import menu
+from launcher import lock, menu
+
+
+def _apply_theme(screen, hex_code):
+    if not isinstance(hex_code, str):
+        return
+    t = hex_code.strip()
+    if t.startswith("#"):
+        t = t[1:]
+    if len(t) != 6:
+        return
+    for ch in t:
+        if ch not in "0123456789abcdefABCDEF":
+            return
+    screen.GREEN = screen.rgb(int(t[0:2], 16), int(t[2:4], 16), int(t[4:6], 16))
 
 
 def main():
@@ -21,22 +36,61 @@ def main():
         power.set_idle_seconds(saved_idle)
     saved_ssid = cfg_store.load("wifi_ssid", None)
     saved_pass = cfg_store.load("wifi_password", None)
+    saved_theme = cfg_store.load("theme_color", "#00FF00")
+    lock.set_auto_sleep_lock(cfg_store.load("auto_sleep_lock", True))
 
     screen = Screen()
+    _apply_theme(screen, saved_theme)
     screen.clear()
     screen.show()
     power.backlight(True)
 
     net = Net(config, saved_ssid, saved_pass)
     ctx = Ctx(screen, None, net, Clock(net), power)
+    screen.overlay = ctx.draw_overlay
 
     def tick():
         power.tick()
         net.tick()
-        ctx.tick()
+        lock.sync_screen_state(ctx)
+        if not power.screen_on() and lock.is_locked() and ctx.timer.running:
+            if time.ticks_diff(ctx.timer.end_at, time.ticks_ms()) <= 0:
+                lock.prepare_wake(ctx)
+        if ctx.tick():
+            screen.show()
+            lock.sync_screen_state(ctx)
+
+    def on_activity():
+        lock.sync_screen_state(ctx)
+        was_locked = lock.is_locked()
+        lock.prepare_wake(ctx)
+        woke = power.touch()
+        lock.sync_screen_state(ctx)
+        if ctx.timer.dismiss_alarm():
+            if lock.is_locked():
+                lock.draw_login_screen(ctx)
+            elif len(inp._queue) < 8:
+                inp._queue.append("wake")
+            return True
+        if was_locked or woke:
+            if len(inp._queue) < 8:
+                inp._queue.append("wake")
+            return True
+        return False
 
     inp = Input(tick)
-    inp.on_activity = power.touch
+    inp.on_activity = on_activity
+    orig_poll = inp.poll
+
+    def safe_poll():
+        ev = orig_poll()
+        lock.sync_screen_state(ctx)
+        if lock.is_locked() and power.screen_on() and not lock.is_unlocking():
+            lock.require_unlock(ctx, already_drawn=True)
+            return "wake"
+        return ev
+
+    inp.poll = safe_poll
     ctx.input = inp
 
     if getattr(config, "WDT_ENABLED", False):
@@ -50,6 +104,7 @@ def main():
         inp._tick = tick
 
     gc.collect()
+    lock.require_unlock(ctx)
     menu.loop(ctx)
 
 

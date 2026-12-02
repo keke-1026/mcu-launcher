@@ -1,9 +1,8 @@
-# Per-app JSON storage.  Writes only when the value changed.
 import json
 import os
 
 DIR = "/data"
-MAX_BYTES = 4096   # provisional limit per app
+MAX_BYTES = 4096
 
 
 def _ensure_dir():
@@ -13,35 +12,49 @@ def _ensure_dir():
         pass
 
 
+def _clone(val):
+    if isinstance(val, (list, dict)):
+        return json.loads(json.dumps(val))
+    return val
+
+
 class Storage:
     def __init__(self, app_name):
         self._path = DIR + "/" + app_name + ".json"
         self._data = None
+        self._last_json = None
 
     def _read(self):
         if self._data is None:
             try:
                 with open(self._path) as f:
-                    self._data = json.load(f)
+                    text = f.read()
+                self._data = json.loads(text)
+                self._last_json = json.dumps(self._data)
             except (OSError, ValueError):
                 self._data = {}
+                self._last_json = "{}"
         return self._data
 
     def load(self, key, default=None):
-        return self._read().get(key, default)
+        data = self._read()
+        if key not in data:
+            return default
+        return _clone(data[key])
 
     def save(self, key, value):
         data = self._read()
-        if key in data and data[key] == value:
-            return                                   # unchanged: protect flash
         new = dict(data)
-        new[key] = value
+        new[key] = _clone(value)
         text = json.dumps(new)
+        if text == self._last_json:
+            return
         if len(text) > MAX_BYTES:
             raise ValueError("storage limit")
         _ensure_dir()
         tmp = self._path + ".tmp"
         with open(tmp, "w") as f:
             f.write(text)
-        os.rename(tmp, self._path)                   # atomic-ish replace
+        os.rename(tmp, self._path)
         self._data = new
+        self._last_json = text

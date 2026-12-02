@@ -1,12 +1,13 @@
-# Buttons: read only inside poll().  UNVERIFIED on real hardware.
-# Pins follow the Waveshare Pico-LCD-1.3 demo (active low). Check the wiki.
 import time
 from machine import Pin
 
 DEBOUNCE_MS = 20
 BACK_HOLD_MS = 600
-BACK_BUTTON = "y"      # long press = "back" (provisional)
+BACK_BUTTON = "y"
 QUEUE_MAX = 8
+REPEAT_KEYS = ("up", "down", "left", "right")
+REPEAT_DELAY_MS = 550
+REPEAT_INTERVAL_MS = 130
 
 PINS = {
     "up": 2, "down": 18, "left": 16, "right": 20, "press": 3,
@@ -16,20 +17,20 @@ PINS = {
 
 class Input:
     def __init__(self, tick):
-        # tick() is called on every poll(): power timer, Wi-Fi progress, etc.
         self._tick = tick
         self._pins = {n: Pin(p, Pin.IN, Pin.PULL_UP) for n, p in PINS.items()}
-        self._down = {n: False for n in PINS}     # debounced state
+        self._down = {n: False for n in PINS}
         self._raw = {n: False for n in PINS}
-        self._since = {n: 0 for n in PINS}        # when raw last changed
+        self._since = {n: 0 for n in PINS}
         self._pressed_at = {n: 0 for n in PINS}
+        self._next_repeat = {n: 0 for n in REPEAT_KEYS}
         self._back_sent = False
         self._queue = []
-        self.on_activity = None   # set by ctx: returns True if the press must be consumed
+        self.on_activity = None
 
     def _push(self, name):
         if self.on_activity is not None and self.on_activity():
-            return                                  # waking press: consumed
+            return
         if len(self._queue) < QUEUE_MAX:
             self._queue.append(name)
 
@@ -48,16 +49,30 @@ class Input:
                     if n == BACK_BUTTON:
                         self._back_sent = False
                     else:
+                        if n in REPEAT_KEYS:
+                            self._next_repeat[n] = time.ticks_add(now, REPEAT_DELAY_MS)
                         self._push(n)
-                elif n == BACK_BUTTON and not self._back_sent:
-                    self._push(n)                   # short press fires on release
+                else:
+                    if n in REPEAT_KEYS and self._queue:
+                        self._queue = [k for k in self._queue if k != n]
+                    elif n == BACK_BUTTON and not self._back_sent:
+                        self._push(n)
             if n == BACK_BUTTON and self._down[n] and not self._back_sent:
                 if time.ticks_diff(now, self._pressed_at[n]) >= BACK_HOLD_MS:
                     self._back_sent = True
                     self._push("back")
+            elif n in REPEAT_KEYS and self._down[n]:
+                if time.ticks_diff(now, self._next_repeat[n]) >= 0:
+                    self._next_repeat[n] = time.ticks_add(now, REPEAT_INTERVAL_MS)
+                    if n not in self._queue:
+                        self._push(n)
         if self._queue:
             return self._queue.pop(0)
         return None
 
     def clear(self):
         self._queue = []
+        now = time.ticks_ms()
+        for n in REPEAT_KEYS:
+            if self._down[n]:
+                self._next_repeat[n] = time.ticks_add(now, REPEAT_DELAY_MS)

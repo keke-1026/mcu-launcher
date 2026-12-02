@@ -46,6 +46,9 @@ class Screen:
         self._font_data_offset = 0
         self._load_font()
 
+        self.overlay = None
+        self._in_overlay = False
+
         self.BLACK = self.rgb(0, 0, 0)
         self.WHITE = self.rgb(255, 255, 255)
         self.RED = self.rgb(255, 0, 0)
@@ -217,6 +220,12 @@ class Screen:
                                 self._fb.fill_rect(px, py, scale, scale, color)
 
     def show(self):
+        if self.overlay is not None and not self._in_overlay:
+            self._in_overlay = True
+            try:
+                self.overlay(self)
+            finally:
+                self._in_overlay = False
         self._cmd(0x2A, b"\x00\x00\x00\xEF")
         self._cmd(0x2B, b"\x00\x00\x00\xEF")
         self._cs(0)

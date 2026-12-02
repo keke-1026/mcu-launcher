@@ -1,0 +1,14 @@
+MCULauncher
+Author: keke
+
+[Firmware]
+MicroPython (MIT License)
+
+[Fonts & Icons]
+8x8 Misaki Gothic 2
+Google Fonts Icons
+Original Icons
+
+[Special Thanks]
+Open Source Community
+All Testers & Supporters

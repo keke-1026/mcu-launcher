@@ -8,8 +8,17 @@ try:
 except ImportError:
     from ubinascii import unhexlify
 
+from launcher import lock
+from launcher.storage import Storage
+
 APPS_DIR = "/apps"
-SLIDE_STEPS = (56, 120, 176, 214, 232)
+SLIDE_STEPS = (64, 136, 196, 228)
+ENTER_STEPS = (84, 44, 18, 5)
+LAUNCH_STEPS = (-24, -68, -124, -172)
+
+
+def _anim_enabled():
+    return bool(Storage("settings").load("animation", True))
 
 
 def _read_meta(path):
@@ -121,21 +130,24 @@ def _draw_footer(s, index, total, bg_lines):
     s.text(counter, (s.width - s.text_width(counter)) // 2, 214, s.WHITE, 1)
 
 
-def _draw_item(s, name, parsed_icon, ox):
+def _draw_item(s, name, parsed_icon, ox, oy=0):
     if parsed_icon is not None:
         w, h, raw = parsed_icon
         scale = max(1, min(64 // w, 64 // h))
         dw, dh = w * scale, h * scale
         ix = 80 + (80 - dw) // 2 + ox
-        iy = 44 + (80 - dh) // 2
+        iy = 44 + (80 - dh) // 2 + oy
         s.bitmap(w, h, raw, ix, iy, s.WHITE, scale)
     else:
         bx = 80 + ox
-        if bx + 80 > 0 and bx < s.width:
-            s.rect(bx, 44, 80, 80, s.WHITE)
+        by = 44 + oy
+        if bx + 80 > 0 and bx < s.width and by + 80 > 0 and by < s.height:
+            s.rect(bx, by, 80, 80, s.WHITE)
         first = name[0]
-        s.text(first, 120 - s.text_width(first, 3) // 2 + ox, 64, s.WHITE, 3)
-    s.text(name, (s.width - s.text_width(name, 2)) // 2 + ox, 136, s.GREEN, 2)
+        s.text(first, 120 - s.text_width(first, 3) // 2 + ox, 64 + oy, s.WHITE, 3)
+    ty = 136 + oy
+    if -32 < ty < s.height:
+        s.text(name, (s.width - s.text_width(name, 2)) // 2 + ox, ty, s.GREEN, 2)
 
 
 def _draw(ctx, apps, index, bars, clock_str, bg_lines):
@@ -146,7 +158,7 @@ def _draw(ctx, apps, index, bars, clock_str, bg_lines):
         s.text(msg, (s.width - s.text_width(msg, 2)) // 2, 110, s.WHITE, 2)
     else:
         _, name, icon = apps[index]
-        _draw_item(s, name, _parse_icon(icon), 0)
+        _draw_item(s, name, _parse_icon(icon), 0, 0)
         _draw_footer(s, index, len(apps), bg_lines)
     _draw_status_bar(s, bars, clock_str)
     s.show()
@@ -163,9 +175,39 @@ def _animate(ctx, apps, old_idx, new_idx, direction, bars, clock_str, bg_lines):
     total = len(apps)
     for d in SLIDE_STEPS:
         s.clear()
-        _draw_item(s, old_name, old_icon, -d * direction)
-        _draw_item(s, new_name, new_icon, (s.width - d) * direction)
+        _draw_item(s, old_name, old_icon, -d * direction, 0)
+        _draw_item(s, new_name, new_icon, (s.width - d) * direction, 0)
         _draw_footer(s, new_idx, total, bg_lines)
+        _draw_status_bar(s, bars, clock_str)
+        s.show()
+
+
+def _animate_enter(ctx, apps, index, bars, clock_str, bg_lines):
+    if not apps or not ctx.power.screen_on():
+        return
+    s = ctx.screen
+    _, name, icon = apps[index]
+    parsed = _parse_icon(icon)
+    total = len(apps)
+    for oy in ENTER_STEPS:
+        s.clear()
+        _draw_item(s, name, parsed, 0, oy)
+        _draw_footer(s, index, total, bg_lines)
+        _draw_status_bar(s, bars, clock_str)
+        s.show()
+
+
+def _animate_launch(ctx, apps, index, bars, clock_str, bg_lines):
+    if not apps or not ctx.power.screen_on():
+        return
+    s = ctx.screen
+    _, name, icon = apps[index]
+    parsed = _parse_icon(icon)
+    total = len(apps)
+    for oy in LAUNCH_STEPS:
+        s.clear()
+        _draw_item(s, name, parsed, 0, oy)
+        _draw_footer(s, index, total, bg_lines)
         _draw_status_bar(s, bars, clock_str)
         s.show()
 
@@ -202,18 +244,32 @@ def launch(mod, ctx):
 def loop(ctx):
     apps = scan()
     index = 0
+    anim = _anim_enabled()
     bars = ctx.net.wifi_bars()
     clock_str = _clock_text(ctx)
     bg_lines = _bg_lines(ctx)
+    lock.consume_unlocked()
+    if anim:
+        _animate_enter(ctx, apps, index, bars, clock_str, bg_lines)
     dirty = True
     last_status_at = time.ticks_ms()
     while True:
         e = ctx.input.poll()
+        if e == "wake":
+            bars = ctx.net.wifi_bars()
+            clock_str = _clock_text(ctx)
+            bg_lines = _bg_lines(ctx)
+            if lock.consume_unlocked() and anim and ctx.power.screen_on():
+                _animate_enter(ctx, apps, index, bars, clock_str, bg_lines)
+            dirty = True
+            continue
+
         if e is not None and ctx.timer.alarm_at is not None:
             ctx.timer.reset()
             bg_lines = _bg_lines(ctx)
             dirty = True
         if e == "x":
+            lock.notify_manual_sleep()
             ctx.power.backlight(False)
             ctx.input.clear()
             dirty = True
@@ -223,24 +279,41 @@ def loop(ctx):
             old = index
             index = (index + 1) % len(apps)
             if ctx.power.screen_on():
-                _animate(ctx, apps, old, index, 1, bars, clock_str, bg_lines)
-            dirty = True
+                if anim:
+                    _animate(ctx, apps, old, index, 1, bars, clock_str, bg_lines)
+                _draw(ctx, apps, index, bars, clock_str, bg_lines)
+                ctx.input.clear()
+                dirty = False
+            else:
+                dirty = True
         elif e == "left" and apps:
             old = index
             index = (index - 1) % len(apps)
             if ctx.power.screen_on():
-                _animate(ctx, apps, old, index, -1, bars, clock_str, bg_lines)
-            dirty = True
+                if anim:
+                    _animate(ctx, apps, old, index, -1, bars, clock_str, bg_lines)
+                _draw(ctx, apps, index, bars, clock_str, bg_lines)
+                ctx.input.clear()
+                dirty = False
+            else:
+                dirty = True
         elif e in ("press", "a") and apps:
+            if anim:
+                _animate_launch(ctx, apps, index, bars, clock_str, bg_lines)
             ctx.input.clear()
             launch(apps[index][0], ctx)
             apps = scan()
             index = min(index, max(len(apps) - 1, 0))
+            anim = _anim_enabled()
             bars = ctx.net.wifi_bars()
             clock_str = _clock_text(ctx)
             bg_lines = _bg_lines(ctx)
+            lock.consume_unlocked()
+            if anim:
+                _animate_enter(ctx, apps, index, bars, clock_str, bg_lines)
+            _draw(ctx, apps, index, bars, clock_str, bg_lines)
             ctx.input.clear()
-            dirty = True
+            dirty = False
         elif e is not None:
             dirty = True
 
