@@ -1,6 +1,6 @@
-# MCULauncher App Specification (v0.3 / tested on one device)
+# MCULauncher App Specification (v0.4 / tested on one device)
 
-> **Status:** Matches launcher v1.2. Display, buttons, and the menu have been tried on real hardware; network timing, free RAM, and battery use have not been measured yet. Function names, numbers, and rules may still change.
+> **Status:** Matches launcher v1.3.0 (build `MCU.261203.001.S`). Display, buttons, menu, and Wi-Fi HTTP requests have been tried on real hardware; network timing, free RAM, and battery use have not been measured yet. Function names, numbers, and rules may still change.
 > Project name: **MCULauncher** (repository: `mcu-launcher`). Raspberry Pi is a trademark of Raspberry Pi Ltd; this project is not affiliated with or endorsed by Raspberry Pi Ltd.
 
 Read only this document and write **one `.py` file** at `/apps/<app_name>.py`. Do not read or modify the launcher. (日本語版: [APP_SPEC.ja.md](APP_SPEC.ja.md))
@@ -89,7 +89,7 @@ The only API an app may use.
 ### `ctx.storage` (Persistent Storage)
 
 - **`load(key, default=None) -> Any`**: Read a JSON-compatible value scoped to this app. Lists and dicts are returned as copies.
-- **`save(key, value) -> None`**: Write a JSON-compatible value. **Call only when the value has changed** (never every loop, to prevent flash wear). The launcher also skips identical writes. One app can store up to about 4 KB in total; larger data raises `ValueError`.
+- **`save(key, value) -> None`**: Write a JSON-compatible value. **Call only when the value has changed** (never every loop, to prevent flash wear). The launcher also skips identical writes. One app can store up to about 32 KB (32,768 bytes) in total; larger data raises `ValueError`.
 - Data is plain text in `/data/<app>.json`. Do not store secrets you would not want read from a PC.
 
 ### `ctx.time` (Clock)
