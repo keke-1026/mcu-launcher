@@ -2,7 +2,7 @@ import json
 import os
 
 DIR = "/data"
-MAX_BYTES = 4096
+MAX_BYTES = 32768
 
 
 def _ensure_dir():

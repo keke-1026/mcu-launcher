@@ -1,6 +1,17 @@
 import time
 from launcher.ctx import ICON_BACKSPACE_HEX
 
+ICON_INFO_HEX = (
+    "000000000000000000000000000ff000"
+    "007ffe0000fc3f0001e0078003c003c0"
+    "0703c0e00f07f0f00e0e70701c0c3838"
+    "1c0038381c0030381c0070181800e018"
+    "1801c018180180181c0180381c000038"
+    "1c0000380e0180700f03c0f0070180e0"
+    "03c003c001e0078000fe3f00007ffe00"
+    "000ff000000000000000000000000000"
+)
+
 JP_PAGE1 = (
     ("あ", "か", "さ", "た", "な", "は", "ま", "や", "ら", "わ"),
     ("い", "き", "し", "ち", "に", "ひ", "み", "ゆ", "り", "を"),
@@ -77,12 +88,37 @@ def _draw_input_bar(s, text, cur, bar_focus):
         s.text("<>", bx + bw - 20, ty, s.GREEN, 1)
 
 
+def _draw_help_popup(s):
+    px, py, pw, ph = 14, 30, 212, 180
+    s.rect(px, py, pw, ph, s.rgb(18, 22, 28), True)
+    s.rect(px, py, pw, ph, s.GREEN, False)
+    s.rect(px + 1, py + 1, pw - 2, ph - 2, s.GREEN, False)
+
+    title = "入力の操作説明"
+    s.text(title, (240 - s.text_width(title, 1)) // 2, py + 10, s.GREEN, 1)
+    s.rect(px + 10, py + 30, pw - 20, 1, s.rgb(60, 68, 78), True)
+
+    lines = (
+        "上端で上 : カーソル移動",
+        "B : 1文字削除",
+        "X : 文字種切替",
+        "Y : 入力確定",
+        "Y長押 : キャンセル",
+    )
+    for i, line in enumerate(lines):
+        s.text(line, px + 14, py + 40 + i * 22, s.WHITE, 1)
+
+    close_msg = "何かボタンを押すと戻る"
+    s.text(close_msg, (240 - s.text_width(close_msg, 1)) // 2, py + ph - 24, s.rgb(160, 160, 160), 1)
+
+
 def input_text(ctx, title="", initial="", max_len=64, allow_jp=True):
     s = ctx.screen
     text = initial[:max_len] if initial else ""
     cur = len(text)
     mode = 0 if allow_jp else 1
     bar_focus = False
+    help_open = False
     kx = 0
     ky = 0
     dirty = True
@@ -96,7 +132,7 @@ def input_text(ctx, title="", initial="", max_len=64, allow_jp=True):
             ky = total_rows - 1
 
         mode_label = "英数" if mode == 0 else ("大文字" if mode == 1 else ("かな" if allow_jp else "英小"))
-        bottom_actions = (mode_label, "空白", "del", "決定")
+        bottom_actions = (mode_label, "空白", "del", "決定", "help")
 
         if ky < rows:
             cols = len(grid[ky])
@@ -139,7 +175,7 @@ def input_text(ctx, title="", initial="", max_len=64, allow_jp=True):
 
             by = y0 + rows * (kh + gy) + 1
             bh = 28
-            bw_list = (56, 52, 52, 62)
+            bw_list = (52, 44, 40, 50, 36)
             bx = 5
             for c, act in enumerate(bottom_actions):
                 bw = bw_list[c]
@@ -156,20 +192,29 @@ def input_text(ctx, title="", initial="", max_len=64, allow_jp=True):
                 s.rect(bx, by, bw, bh, bg, True)
                 if act == "del":
                     s.bitmap(32, 32, ICON_BACKSPACE_HEX, bx + (bw - 32) // 2, by - 2, fg, 1)
+                elif act == "help":
+                    s.bitmap(32, 32, ICON_INFO_HEX, bx + (bw - 32) // 2, by - 2, fg, 1)
                 else:
                     tw = s.text_width(act, 1)
                     s.text(act, bx + (bw - tw) // 2, by + 6, fg, 1)
                 bx += bw + 2
 
-            if bar_focus:
-                hint = "左右:カーソル移動 下/A:文字盤"
-            else:
-                hint = "最上段で上:カーソル B:削除 Y:確定"
-            s.text(hint, (240 - s.text_width(hint, 1)) // 2, 222, s.rgb(150, 150, 150), 1)
+            if help_open:
+                _draw_help_popup(s)
+
             s.show()
             dirty = False
 
         e = ctx.input.poll()
+        if help_open:
+            if e == "wake":
+                dirty = True
+            elif e is not None:
+                help_open = False
+                dirty = True
+            time.sleep_ms(15)
+            continue
+
         if e == "wake":
             dirty = True
         elif e == "back":
@@ -234,6 +279,9 @@ def input_text(ctx, title="", initial="", max_len=64, allow_jp=True):
                     act = bottom_actions[kx]
                     if act == "決定":
                         return text
+                    elif act == "help":
+                        help_open = True
+                        dirty = True
                     elif act == "del":
                         if cur > 0:
                             text = text[:cur - 1] + text[cur:]

@@ -19,6 +19,18 @@ _last_screen_on = True
 _locked = False
 _unlocking = False
 _just_unlocked = False
+_raw_poll = None
+
+
+def set_raw_poll(fn):
+    global _raw_poll
+    _raw_poll = fn
+
+
+def _poll(ctx):
+    if _raw_poll is not None:
+        return _raw_poll()
+    return ctx.input.poll()
 
 
 def set_auto_sleep_lock(enabled):
@@ -156,7 +168,7 @@ def _wait_login(ctx, already_drawn=False):
             draw_login_screen(ctx)
             dirty = False
 
-        e = ctx.input.poll()
+        e = _poll(ctx)
         if e in ("a", "press"):
             ctx.input.clear()
             return
@@ -244,7 +256,7 @@ def input_pin(ctx, length=4, title="パスコード", allow_cancel=False, msg=""
             s.show()
             dirty = False
 
-        e = ctx.input.poll()
+        e = _poll(ctx)
         if e == "back" and allow_cancel:
             return None
         elif e == "right":
