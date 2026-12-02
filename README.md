@@ -4,11 +4,11 @@ A small launcher and app library for a Wi-Fi handheld gadget, written in MicroPy
 
 Wi-Fiつきの小さな携帯ガジェット向けの、MicroPython製ランチャーとアプリ集です。「1ファイル = 1アプリ」で、アプリの約束は短い1つの仕様書にまとまっています。人間でもAIでも、それを読むだけで新しいアプリを書けることを目指しています。
 
-> **Status: v1.2 (build `MCU.261202.100.S`) / early.**
-> Display, buttons, and the launcher menu have been tried on one real device (Pico 2 WH + Pico-LCD-1.3). Wi-Fi, NTP, HTTP, free RAM, and battery use are implemented but **not yet measured**. Specifications and APIs may still change.
+> **Status: v1.3.0 (build `MCU.261203.001.S`) / early.**
+> Display, buttons, the launcher menu, Wi-Fi, and HTTP apps have been tried on one real device (Pico 2 WH + Pico-LCD-1.3). Long-term free RAM behavior and battery use are **not yet measured**. Specifications and APIs may still change.
 >
-> **状態：v1.2（ビルド `MCU.261202.100.S`）／開発初期。**
-> 画面・ボタン・メニューは、実機1台（Pico 2 WH + Pico-LCD-1.3）で動作を確認しました。Wi-Fi、NTP、HTTP、空きRAM、電池の持ちは、実装済みですが**まだ測っていません**。仕様やAPIは、今後変わる可能性があります。
+> **状態：v1.3.0（ビルド `MCU.261203.001.S`）／開発初期。**
+> 画面・ボタン・メニュー・Wi-Fi・HTTP連携アプリは、実機1台（Pico 2 WH + Pico-LCD-1.3）で動作を確認しました。長時間の空きRAM推移や電池の持ちは**まだ測っていません**。仕様やAPIは、今後変わる可能性があります。
 
 <!-- TODO: Add a photo / short GIF of the device -->
 
@@ -19,6 +19,8 @@ Built-in apps / 入っているアプリ:
 | App | アプリ | Notes |
 |---|---|---|
 | Clock | 時計 | Time (JST, synced by NTP), timer, stopwatch |
+| Weather | 天気 | 3-day & hourly forecast (Open-Meteo), place search, IP location, offline cache |
+| 2048 | 2048 | Sliding tile puzzle with animations, endless mode, auto-save |
 | Calculator | 電卓 | |
 | Memo | メモ | Text entry with an on-screen Japanese/English keyboard |
 | Settings | 設定 | Wi-Fi, passcode, theme color, brightness, auto-sleep, animation, device info, credits |
@@ -28,6 +30,7 @@ Launcher features / ランチャーの機能:
 - Home screen: one app per page with a 32x32 dot-art icon, Wi-Fi strength (top left), clock (top right), slide animation (can be turned off)
 - Timer and stopwatch keep running in the background; the timer shows a pop-up when it ends
 - Lock screen with a passcode (4 or 6 digits), optional lock on auto-sleep
+- On-screen Japanese/English keyboard with a built-in help pop-up (`?` icon)
 - Japanese text (Misaki Gothic 8x8, drawn at 16x16) and a changeable theme color
 - Developer mode (see below)
 - ホーム画面で **Xボタン** を押すとスリープ（画面を消す）、**Yボタン長押し** で「戻る」
@@ -107,6 +110,13 @@ In Settings, open the Info tab and press A on the **Build** row 7 times. A "Dev"
 
 ## Changes / 変更履歴
 
+**v1.3.0 (`MCU.261203.001.S`, 2026-12-03)**
+- Added Weather app (`apps/weather.py`): 3-day & hourly forecasts via Open-Meteo, place search, IP geolocation, offline cache
+- Added 2048 game (`apps/game2048.py`) with animations, endless play, and auto-save
+- Increased per-app storage limit (`launcher/storage.py`) from 4 KB to 32 KB
+- Improved on-screen keyboard (`launcher/keyboard.py`): removed overlapping bottom hint and added a `?` help pop-up
+- Fixed accidental A-button input right after unlocking the lock screen
+
 **v1.2 (`MCU.261202.100.S`, 2026-12-02)**
 - Developer mode, login (lock) screen, passcode
 - Memo and calculator apps
@@ -123,7 +133,7 @@ In Settings, open the Info tab and press A on the **Build** row 7 times. A "Dev"
 
 ## Credits / クレジット
 
-MicroPython, Misaki Gothic 2 (8x8 font), Google Fonts Icons, and original icons. See [`assets/credits.txt`](assets/credits.txt).
+MicroPython, Misaki Gothic 2 (8x8 font), Google Fonts Icons, Open-Meteo, and original icons. See [`assets/credits.txt`](assets/credits.txt).
 
 ## Trademark / 商標
 
