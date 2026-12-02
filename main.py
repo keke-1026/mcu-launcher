@@ -72,7 +72,7 @@ def main():
             elif len(inp._queue) < 8:
                 inp._queue.append("wake")
             return True
-        if was_locked or woke:
+        if (was_locked and not lock.is_unlocking()) or woke:
             if len(inp._queue) < 8:
                 inp._queue.append("wake")
             return True
@@ -81,6 +81,7 @@ def main():
     inp = Input(tick)
     inp.on_activity = on_activity
     orig_poll = inp.poll
+    lock.set_raw_poll(orig_poll)
 
     def safe_poll():
         ev = orig_poll()
