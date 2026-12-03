@@ -1,5 +1,6 @@
 import time
 from launcher.ctx import ICON_BACKSPACE_HEX
+from launcher.net import DEFAULT_DEVICE_NAME
 from launcher.storage import Storage
 
 ICON_LOGIN_HEX = "000000000000000000000000000000000000ffe00000fff00000fff0000000700000007000000070000e0070000f0070000780700003c0700003e0700fffe0700ffff0700003e0700003c07000078070000f0070000e00700000007000000070000000700000fff00000fff00000ffe000000000000000000000000000000000"
@@ -98,6 +99,29 @@ def _draw_wifi(s, bars):
             s.rect(33 - d, 14 + d, 2, 2, s.RED, True)
 
 
+def _get_device_name():
+    name = Storage("settings").load("device_name", DEFAULT_DEVICE_NAME)
+    if isinstance(name, str) and name.strip():
+        return name.strip()
+    return DEFAULT_DEVICE_NAME
+
+
+def _fit_text(s, text, max_w):
+    if s.text_width(text, 1) <= max_w:
+        return text
+    ell = "..."
+    ew = s.text_width(ell, 1)
+    out = ""
+    w = 0
+    for ch in text:
+        cw = s.text_width(ch, 1)
+        if w + cw + ew > max_w:
+            break
+        out += ch
+        w += cw
+    return out + ell
+
+
 def get_passcode():
     code = Storage("settings").load("passcode", None)
     if isinstance(code, str) and len(code) in (4, 6) and code.isdigit():
@@ -109,6 +133,9 @@ def draw_login_screen(ctx):
     s = ctx.screen
     s.clear()
     _draw_wifi(s, ctx.net.wifi_bars())
+
+    dev_name = _fit_text(s, _get_device_name(), 184)
+    s.text(dev_name, 234 - s.text_width(dev_name, 1), 6, s.rgb(190, 190, 190), 1)
 
     t = ctx.time.now()
     if t is None:

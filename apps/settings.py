@@ -5,6 +5,7 @@ import time
 
 from launcher.keyboard import input_text
 from launcher.lock import get_passcode, input_pin, notify_manual_sleep, set_auto_sleep_lock
+from launcher.net import DEFAULT_DEVICE_NAME, is_ascii_name
 from launcher.version import BUILD, VERSION
 
 NAME = "設定"
@@ -57,6 +58,29 @@ def _sel_bg(s, rgb_tuple):
     return s.rgb(max(18, r // 5), max(18, g // 5), max(18, b // 5))
 
 
+def _fit_val(s, text, max_w):
+    if s.text_width(text, 1) <= max_w:
+        return text
+    ell = "..."
+    ew = s.text_width(ell, 1)
+    out = ""
+    w = 0
+    for ch in text:
+        cw = s.text_width(ch, 1)
+        if w + cw + ew > max_w:
+            break
+        out += ch
+        w += cw
+    return out + ell
+
+
+def _load_device_name(storage):
+    raw = storage.load("device_name", DEFAULT_DEVICE_NAME)
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    return DEFAULT_DEVICE_NAME
+
+
 def _draw_tabs(s, tabs, tab):
     dim = s.rgb(120, 120, 120)
     n = len(tabs)
@@ -86,7 +110,10 @@ def _draw_settings(ctx, items, cursor, top, msg, hl_bg):
         selected = (idx == cursor)
         if selected:
             s.rect(8, y - 3, 224, 22, hl_bg, True)
-        col = s.GREEN if selected else s.WHITE
+        if label == "データ初期化":
+            col = s.RED
+        else:
+            col = s.GREEN if selected else s.WHITE
         s.text(label, 14, y, col, 1)
         if val:
             s.text(val, 226 - s.text_width(val, 1), y, col, 1)
@@ -122,8 +149,10 @@ def _gather_info(ctx):
 
     up_s = time.ticks_diff(time.ticks_ms(), ctx.boot_ms) // 1000
     up_str = "%02d:%02d:%02d" % (up_s // 3600, (up_s % 3600) // 60, up_s % 60)
+    dev_name = _fit_val(ctx.screen, _load_device_name(ctx.storage), 144)
 
     return (
+        ("端末名", dev_name),
         ("RAM空き", "%.1f KB" % mem_kb),
         ("保存空き", disk_str),
         ("WiFi", wifi_str),
@@ -161,14 +190,13 @@ def _draw_dev(s, cursor, msg, hl_bg):
     items = (
         ("RAM解放", "実行"),
         ("ファイル書き換え", "開く"),
-        ("/data/初期化", "実行"),
     )
     for idx, (label, val) in enumerate(items):
         y = 42 + idx * 30
         selected = (idx == cursor)
         if selected:
             s.rect(8, y - 4, 224, 24, hl_bg, True)
-        col = s.RED if idx == 2 else (s.GREEN if selected else s.WHITE)
+        col = s.GREEN if selected else s.WHITE
         s.text(label, 14, y, col, 1)
         s.text(val, 226 - s.text_width(val, 1), y, col, 1)
 
@@ -204,14 +232,14 @@ def _confirm_reset_data(ctx):
     while True:
         if dirty and ctx.power.screen_on():
             s.clear()
-            s.text("警告: /data/初期化", 10, 10, s.RED, 1)
+            s.text("警告: データ初期化", 10, 10, s.RED, 1)
             s.rect(0, 30, 240, 1, s.rgb(80, 40, 40), True)
 
             lines = (
-                "/data/内の全データを削除し",
+                "/data/とスクショを全削除し",
                 "初期状態に戻します。",
                 "",
-                "設定・WiFi・PIN・メモ等が",
+                "設定・WiFi・PIN・スクショ等が",
                 "消去され自動で再起動します。",
             )
             for i, line in enumerate(lines):
@@ -489,6 +517,7 @@ def run(ctx):
     dev_msg = ""
     dirty = True
 
+    device_name = _load_device_name(ctx.storage)
     cur_pin = get_passcode()
     pin_val = ("%d桁" % len(cur_pin)) if cur_pin else "OFF"
     auto_lock = bool(ctx.storage.load("auto_sleep_lock", True))
@@ -511,6 +540,7 @@ def run(ctx):
         cur_ssid = ctx.net.current_ssid()
         wifi_val = cur_ssid[:8] if cur_ssid else "未設定"
         items = (
+            ("端末名", _fit_val(s, device_name, 144)),
             ("WiFi設定", wifi_val),
             ("パスコード", pin_val),
             ("テーマカラー", theme_hex),
@@ -520,6 +550,7 @@ def run(ctx):
             ("アニメーション", "ON" if anim_on else "OFF"),
             ("時刻同期", "実行"),
             ("スリープ", "実行"),
+            ("データ初期化", "実行"),
         )
         if cursor >= len(items):
             cursor = len(items) - 1
@@ -583,15 +614,30 @@ def run(ctx):
             elif e in ("a", "press"):
                 if cursor == 0:
                     ctx.input.clear()
+                    raw_name = input_text(ctx, title="端末名", initial=device_name, max_len=16, allow_jp=True)
+                    ctx.input.clear()
+                    if raw_name is not None:
+                        new_name = raw_name.strip()
+                        if not new_name:
+                            new_name = DEFAULT_DEVICE_NAME
+                        device_name = new_name
+                        ctx.storage.save("device_name", device_name)
+                        ctx.net.set_hostname(device_name)
+                        if is_ascii_name(device_name):
+                            msg = "端末名を保存しました"
+                        else:
+                            msg = "端末名を保存(表示用)"
+                elif cursor == 1:
+                    ctx.input.clear()
                     msg = _wifi_setup(ctx, hl_bg)
                     ctx.input.clear()
-                elif cursor == 1:
+                elif cursor == 2:
                     ctx.input.clear()
                     msg = _passcode_setup(ctx, hl_bg)
                     cur_pin = get_passcode()
                     pin_val = ("%d桁" % len(cur_pin)) if cur_pin else "OFF"
                     ctx.input.clear()
-                elif cursor == 2:
+                elif cursor == 3:
                     ctx.input.clear()
                     raw_col = input_text(ctx, title="カラーコード(#RRGGBB)", initial=theme_hex, max_len=7, allow_jp=False)
                     ctx.input.clear()
@@ -607,40 +653,63 @@ def run(ctx):
                             s.GREEN = s.rgb(r, g, b)
                             ctx.storage.save("theme_color", theme_hex)
                             msg = "テーマカラーを変更しました"
-                elif cursor == 3:
+                elif cursor == 4:
                     cur = ctx.power.get_brightness()
                     idx = BRIGHTNESS_STEPS.index(cur) if cur in BRIGHTNESS_STEPS else 0
                     nxt = BRIGHTNESS_STEPS[(idx + 1) % len(BRIGHTNESS_STEPS)]
                     ctx.power.set_brightness(nxt)
                     ctx.storage.save("brightness", nxt)
                     msg = "明るさを保存しました"
-                elif cursor == 4:
+                elif cursor == 5:
                     cur = ctx.power.get_idle_seconds()
                     idx = IDLE_STEPS.index(cur) if cur in IDLE_STEPS else 0
                     nxt = IDLE_STEPS[(idx + 1) % len(IDLE_STEPS)]
                     ctx.power.set_idle_seconds(nxt)
                     ctx.storage.save("idle_seconds", nxt)
                     msg = "スリープ設定を保存しました"
-                elif cursor == 5:
+                elif cursor == 6:
                     auto_lock = not auto_lock
                     set_auto_sleep_lock(auto_lock)
                     ctx.storage.save("auto_sleep_lock", auto_lock)
                     msg = "自動スリープ時ロック: " + ("ON" if auto_lock else "OFF")
-                elif cursor == 6:
+                elif cursor == 7:
                     anim_on = not anim_on
                     ctx.storage.save("animation", anim_on)
                     msg = "アニメーション: " + ("ON" if anim_on else "OFF")
-                elif cursor == 7:
+                elif cursor == 8:
                     ctx.loading("loading...", sync=True)
                     ok = ctx.net.sync_time()
                     ctx.input.clear()
                     msg = "時刻を同期しました" if ok else "同期失敗(WiFi未接続)"
-                elif cursor == 8:
+                elif cursor == 9:
                     notify_manual_sleep()
                     ctx.power.backlight(False)
                     ctx.input.clear()
                     time.sleep_ms(120)
                     return
+                elif cursor == 10:
+                    ctx.input.clear()
+                    if _confirm_reset_data(ctx):
+                        s.clear()
+                        t1 = "初期化中..."
+                        t2 = "自動で再起動します"
+                        s.text(t1, (240 - s.text_width(t1, 1)) // 2, 92, s.WHITE, 1)
+                        s.text(t2, (240 - s.text_width(t2, 1)) // 2, 118, s.GREEN, 1)
+                        s.show()
+                        _rmtree("/data")
+                        try:
+                            os.mkdir("/data")
+                        except OSError:
+                            pass
+                        _rmtree("/shots")
+                        try:
+                            os.mkdir("/shots")
+                        except OSError:
+                            pass
+                        time.sleep_ms(600)
+                        import machine
+                        machine.reset()
+                    ctx.input.clear()
                 dirty = True
         elif tab == 1:
             if info_rows is None:
@@ -683,11 +752,11 @@ def run(ctx):
                 dirty = True
         else:
             if e == "up":
-                dev_cursor = (dev_cursor - 1) % 3
+                dev_cursor = (dev_cursor - 1) % 2
                 dev_msg = ""
                 dirty = True
             elif e == "down":
-                dev_cursor = (dev_cursor + 1) % 3
+                dev_cursor = (dev_cursor + 1) % 2
                 dev_msg = ""
                 dirty = True
             elif e in ("a", "press"):
@@ -704,24 +773,6 @@ def run(ctx):
                     finally:
                         sys.modules.pop("launcher.dev_editor", None)
                         gc.collect()
-                    ctx.input.clear()
-                elif dev_cursor == 2:
-                    ctx.input.clear()
-                    if _confirm_reset_data(ctx):
-                        s.clear()
-                        t1 = "初期化中..."
-                        t2 = "自動で再起動します"
-                        s.text(t1, (240 - s.text_width(t1, 1)) // 2, 92, s.WHITE, 1)
-                        s.text(t2, (240 - s.text_width(t2, 1)) // 2, 118, s.GREEN, 1)
-                        s.show()
-                        _rmtree("/data")
-                        try:
-                            os.mkdir("/data")
-                        except OSError:
-                            pass
-                        time.sleep_ms(600)
-                        import machine
-                        machine.reset()
                     ctx.input.clear()
                 dirty = True
 

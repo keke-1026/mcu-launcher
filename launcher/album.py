@@ -7,6 +7,8 @@ import time
 import network
 
 from launcher import qrcode, screenshot
+from launcher.net import DEFAULT_DEVICE_NAME, is_ascii_name
+from launcher.storage import Storage
 
 THUMB_SIZE = 60
 GRID_XS = (12, 90, 168)
@@ -18,11 +20,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Album</title>
+<title>__TITLE__</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#ffffff;color:#111827;font-family:"Noto Sans JP",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 main{max-width:720px;margin:0 auto;padding:16px}
+.heading{margin:0 0 14px;font-size:17px;font-weight:700;color:#111827;word-break:break-all}
 .top{margin-bottom:14px;display:none}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
 .card{display:flex;flex-direction:column;gap:8px}
@@ -34,6 +37,7 @@ main{max-width:720px;margin:0 auto;padding:16px}
 </head>
 <body>
 <main>
+  <h1 class="heading">__TITLE__</h1>
   <div id="top" class="top">
     <button id="saveAll" class="btn" disabled>
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -122,6 +126,33 @@ loadAll();
 """
 
 
+def _get_device_name():
+    name = Storage("settings").load("device_name", DEFAULT_DEVICE_NAME)
+    if isinstance(name, str) and name.strip():
+        return name.strip()
+    return DEFAULT_DEVICE_NAME
+
+
+def _html_escape(text):
+    return (
+        text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&#39;")
+    )
+
+
+def _qr_escape(text):
+    out = []
+    for ch in text:
+        if ch in "\\;,:\"":
+            out.append("\\" + ch)
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def _draw_thumbnail(screen, filename, dx, dy):
     path = screenshot.SHOTS_DIR + "/" + filename
     buf = screen._buf
@@ -148,7 +179,6 @@ def _draw_check_badge(screen, dx, dy):
     by = dy + 2
     screen.rect(bx, by, 13, 13, screen.GREEN, True)
     screen.rect(bx, by, 13, 13, screen.BLACK, False)
-    # Checkmark pixels
     pts = ((2, 6), (3, 7), (4, 8), (5, 9), (6, 8), (7, 7), (8, 6), (9, 5), (10, 4))
     for px, py in pts:
         screen.rect(bx + px, by + py, 2, 2, screen.BLACK, True)
@@ -176,7 +206,7 @@ def _draw_grid_header_footer(screen, shots, selected):
         screen.text(sel_txt, screen.width - screen.text_width(sel_txt, 1) - 8, 3, screen.GREEN, 1)
 
     screen.rect(0, 218, screen.width, 22, screen.BLACK, True)
-    hint = "A:見る Y:選択 X:転送 B:戻る"
+    hint = "A:見る 押込:操作 Y:選択" if selected else "A:見る Y:選択 X:転送 B:戻る"
     screen.text(hint, (screen.width - screen.text_width(hint, 1)) // 2, 220, screen.rgb(155, 160, 170), 1)
 
 
@@ -251,16 +281,40 @@ def _draw_preview_menu(screen, sel, is_checked, index, total):
         screen.text(label, bx + (bw - screen.text_width(label, 1)) // 2, ry + 3, fg, 1)
 
 
-def _confirm_delete(ctx):
+def _draw_batch_menu(screen, sel, sel_count, total_count):
+    bx, by, bw, bh = 18, 60, 204, 134
+    screen.rect(bx, by, bw, bh, screen.rgb(18, 22, 28), True)
+    screen.rect(bx, by, bw, bh, screen.WHITE, False)
+
+    hdr = "%d枚選択中" % sel_count
+    screen.text(hdr, (screen.width - screen.text_width(hdr, 1)) // 2, by + 6, screen.GREEN, 1)
+
+    all_label = "選択をすべて解除" if sel_count >= total_count else "すべて選択 (%d枚)" % total_count
+    items = (
+        "スマホへ送る (%d枚)" % sel_count,
+        "まとめて削除 (%d枚)" % sel_count,
+        all_label,
+        "閉じる",
+    )
+    for i, label in enumerate(items):
+        ry = by + 26 + i * 25
+        is_s = (i == sel)
+        bg = screen.GREEN if is_s else screen.rgb(32, 37, 46)
+        fg = screen.BLACK if is_s else (screen.RED if i == 1 else screen.WHITE)
+        screen.rect(bx + 8, ry, bw - 16, 22, bg, True)
+        screen.text(label, bx + (bw - screen.text_width(label, 1)) // 2, ry + 3, fg, 1)
+
+
+def _confirm_delete(ctx, count=1):
     s = ctx.screen
-    sel = 1  # 0:削除, 1:キャンセル
+    sel = 1
     dirty = True
     while True:
         if dirty and ctx.power.screen_on():
             bx, by, bw, bh = 22, 74, 196, 92
             s.rect(bx, by, bw, bh, s.rgb(20, 24, 30), True)
             s.rect(bx, by, bw, bh, s.RED, False)
-            msg = "本当に削除しますか?"
+            msg = "本当に削除しますか?" if count <= 1 else "%d枚を削除しますか?" % count
             s.text(msg, (s.width - s.text_width(msg, 1)) // 2, by + 16, s.WHITE, 1)
 
             for i, label in enumerate(("削除", "キャンセル")):
@@ -284,6 +338,51 @@ def _confirm_delete(ctx):
             return False
         elif e in ("a", "press"):
             return sel == 0
+        time.sleep_ms(20)
+
+
+def _open_batch_menu(ctx, shots, selected):
+    s = ctx.screen
+    sel = 0
+    dirty = True
+    while True:
+        if dirty and ctx.power.screen_on():
+            _draw_batch_menu(s, sel, len(selected), len(shots))
+            s.show()
+            dirty = False
+
+        e = ctx.input.poll()
+        if e == "wake":
+            dirty = True
+        elif e in ("b", "back"):
+            return
+        elif e == "up":
+            sel = (sel - 1) % 4
+            dirty = True
+        elif e == "down":
+            sel = (sel + 1) % 4
+            dirty = True
+        elif e in ("a", "press"):
+            if sel == 0:
+                targets = [fn for fn in shots if fn in selected]
+                ctx.input.clear()
+                _transfer_files(ctx, targets)
+                return
+            elif sel == 1:
+                targets = [fn for fn in shots if fn in selected]
+                if _confirm_delete(ctx, len(targets)):
+                    for fn in targets:
+                        screenshot.delete_shot(fn)
+                        selected.discard(fn)
+                return
+            elif sel == 2:
+                if len(selected) >= len(shots):
+                    selected.clear()
+                else:
+                    selected.update(shots)
+                return
+            else:
+                return
         time.sleep_ms(20)
 
 
@@ -430,14 +529,16 @@ def _transfer_files(ctx, filenames):
     ctx.net.pause_for_ap()
     gc.collect()
 
-    ssid = "MCU-" + _rand_code(4)
+    dev_name = _get_device_name()
+    page_title = dev_name + "の写真"
+    ssid = dev_name[:32] if is_ascii_name(dev_name) else ("MCU-" + _rand_code(4))
     password = _rand_digits(8)
     ap = None
     srv = None
 
     try:
         ap, ip = _start_ap(ssid, password)
-        wifi_qr = "WIFI:T:WPA;S:%s;P:%s;;" % (ssid, password)
+        wifi_qr = "WIFI:T:WPA;S:%s;P:%s;;" % (_qr_escape(ssid), password)
         url = "http://%s/" % ip
 
         # Step 1: Wi-Fi connection QR
@@ -452,6 +553,8 @@ def _transfer_files(ctx, filenames):
                 s.text(t1, (s.width - s.text_width(t1, 1)) // 2, 4, s.GREEN, 1)
                 qrcode.draw(s, wifi_qr, 120, 106, max_box=158)
                 info = "%s / %s" % (ssid, password)
+                if s.text_width(info, 1) > 232:
+                    info = "%s.. / %s" % (ssid[:14], password)
                 s.text(info, (s.width - s.text_width(info, 1)) // 2, 194, s.WHITE, 1)
                 hint = "接続で自動遷移 A:次へ B:中止"
                 s.text(hint, (s.width - s.text_width(hint, 1)) // 2, 218, s.rgb(150, 155, 165), 1)
@@ -477,7 +580,12 @@ def _transfer_files(ctx, filenames):
 
         # Step 2: HTTP server + Download URL QR
         gc.collect()
-        html_bytes = HTML_TEMPLATE.replace("__FILES__", json.dumps(filenames)).encode("utf-8")
+        html_bytes = (
+            HTML_TEMPLATE
+            .replace("__TITLE__", _html_escape(page_title))
+            .replace("__FILES__", json.dumps(filenames))
+            .encode("utf-8")
+        )
 
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
@@ -586,7 +694,7 @@ def _preview(ctx, shots, cur, selected):
                     menu_open = False
                     dirty = True
                 elif menu_sel == 2:
-                    if _confirm_delete(ctx):
+                    if _confirm_delete(ctx, 1):
                         screenshot.delete_shot(fn)
                         selected.discard(fn)
                         shots.pop(cur)
@@ -693,6 +801,12 @@ def run(ctx):
                 targets = [shots[cur]]
             ctx.input.clear()
             _transfer_files(ctx, targets)
+            shots = screenshot.list_shots()
+            selected = set(fn for fn in selected if fn in shots)
+            full_dirty = True
+        elif e == "press" and selected:
+            ctx.input.clear()
+            _open_batch_menu(ctx, shots, selected)
             shots = screenshot.list_shots()
             selected = set(fn for fn in selected if fn in shots)
             full_dirty = True

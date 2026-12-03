@@ -8,11 +8,44 @@ try:
 except ImportError:
     import urequests as requests
 
+DEFAULT_DEVICE_NAME = "MCULauncher"
 JST_OFFSET = 9 * 3600
 NTP_HOST = "ntp.nict.jp"
 RETRY_MS = 15000
 SYNC_RETRY_MS = 30000
 RESYNC_MS = 24 * 3600 * 1000
+
+
+def is_ascii_name(name):
+    if not isinstance(name, str):
+        return False
+    s = name.strip()
+    if not s:
+        return False
+    for ch in s:
+        code = ord(ch)
+        if code < 32 or code > 126:
+            return False
+    return True
+
+
+def sanitize_hostname(name):
+    if not is_ascii_name(name):
+        return None
+    out = []
+    prev_dash = False
+    for ch in name.strip():
+        if ("a" <= ch <= "z") or ("A" <= ch <= "Z") or ("0" <= ch <= "9"):
+            out.append(ch)
+            prev_dash = False
+        else:
+            if out and not prev_dash:
+                out.append("-")
+                prev_dash = True
+    while out and out[-1] == "-":
+        out.pop()
+    res = "".join(out)[:32]
+    return res if res else None
 
 
 class Net:
@@ -27,6 +60,18 @@ class Net:
         self._synced_at = None
         self._last_sync_try = None
         self._timeout_s = getattr(cfg, "NET_TIMEOUT_MS", 5000) / 1000
+
+    def set_hostname(self, name):
+        host = sanitize_hostname(name)
+        if not host:
+            host = DEFAULT_DEVICE_NAME
+        try:
+            if hasattr(network, "hostname"):
+                network.hostname(host)
+                return host
+        except Exception:
+            pass
+        return None
 
     def pause_for_ap(self):
         self._ap_paused = True

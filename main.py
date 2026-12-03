@@ -5,7 +5,7 @@ import config
 from launcher.ctx import Ctx
 from launcher.display import Screen
 from launcher.inputs import Input
-from launcher.net import Clock, Net
+from launcher.net import Clock, DEFAULT_DEVICE_NAME, Net
 from launcher.power import Power
 from launcher.storage import Storage
 from launcher import lock, menu, screenshot
@@ -37,6 +37,7 @@ def main():
     saved_ssid = cfg_store.load("wifi_ssid", None)
     saved_pass = cfg_store.load("wifi_password", None)
     saved_theme = cfg_store.load("theme_color", "#00FF00")
+    saved_device_name = cfg_store.load("device_name", DEFAULT_DEVICE_NAME)
     lock.set_auto_sleep_lock(cfg_store.load("auto_sleep_lock", True))
 
     screen = Screen()
@@ -46,6 +47,7 @@ def main():
     power.backlight(True)
 
     net = Net(config, saved_ssid, saved_pass)
+    net.set_hostname(saved_device_name)
     ctx = Ctx(screen, None, net, Clock(net), power)
     screen.overlay = ctx.draw_overlay
 
