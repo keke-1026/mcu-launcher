@@ -234,3 +234,18 @@ class Screen:
         self._dc(1)
         self._spi.write(self._buf)
         self._cs(1)
+
+    def show_rows(self, y0, h):
+        if h <= 0:
+            return
+        y0 = max(0, min(H - 1, y0))
+        y1 = max(y0, min(H - 1, y0 + h - 1))
+        self._cmd(0x2A, b"\x00\x00\x00\xEF")
+        self._cmd(0x2B, bytes([0, y0, 0, y1]))
+        self._cs(0)
+        self._dc(0)
+        self._spi.write(b"\x2C")
+        self._dc(1)
+        mv = memoryview(self._buf)
+        self._spi.write(mv[y0 * W * 2:(y1 + 1) * W * 2])
+        self._cs(1)

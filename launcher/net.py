@@ -22,12 +22,36 @@ class Net:
         self._password = password if password is not None else getattr(cfg, "WIFI_PASSWORD", "")
         self._wlan = network.WLAN(network.STA_IF)
         self._wlan.active(True)
+        self._ap_paused = False
         self._last_connect = None
         self._synced_at = None
         self._last_sync_try = None
         self._timeout_s = getattr(cfg, "NET_TIMEOUT_MS", 5000) / 1000
 
+    def pause_for_ap(self):
+        self._ap_paused = True
+        try:
+            if self._wlan.isconnected():
+                self._wlan.disconnect()
+                time.sleep_ms(150)
+        except Exception:
+            pass
+        try:
+            self._wlan.active(False)
+        except Exception:
+            pass
+
+    def resume_from_ap(self):
+        self._ap_paused = False
+        try:
+            self._wlan.active(True)
+        except Exception:
+            pass
+        self._last_connect = None
+
     def tick(self):
+        if self._ap_paused:
+            return
         now = time.ticks_ms()
         if not self._wlan.isconnected():
             if not self._ssid:

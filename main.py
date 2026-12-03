@@ -8,7 +8,7 @@ from launcher.inputs import Input
 from launcher.net import Clock, Net
 from launcher.power import Power
 from launcher.storage import Storage
-from launcher import lock, menu
+from launcher import lock, menu, screenshot
 
 
 def _apply_theme(screen, hex_code):
@@ -78,8 +78,15 @@ def main():
             return True
         return False
 
+    def on_screenshot():
+        if not power.screen_on():
+            return
+        power.touch()
+        screenshot.capture(ctx)
+
     inp = Input(tick)
     inp.on_activity = on_activity
+    inp.on_screenshot = on_screenshot
     orig_poll = inp.poll
     lock.set_raw_poll(orig_poll)
 

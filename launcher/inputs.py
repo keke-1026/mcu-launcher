@@ -27,6 +27,7 @@ class Input:
         self._back_sent = False
         self._queue = []
         self.on_activity = None
+        self.on_screenshot = None
 
     def _push(self, name):
         if self.on_activity is not None and self.on_activity():
@@ -48,6 +49,11 @@ class Input:
                     self._pressed_at[n] = now
                     if n == BACK_BUTTON:
                         self._back_sent = False
+                    elif n == "a" and self._down[BACK_BUTTON] and not self._back_sent:
+                        self._back_sent = True
+                        if self.on_screenshot is not None:
+                            self.on_screenshot()
+                            return None
                     else:
                         if n in REPEAT_KEYS:
                             self._next_repeat[n] = time.ticks_add(now, REPEAT_DELAY_MS)
