@@ -1,6 +1,6 @@
-# MCULauncher App Specification (v0.4 / tested on one device)
+# MCULauncher App Specification (v0.5 / tested on one device)
 
-> **Status:** Matches launcher v1.3.0 (build `MCU.261203.001.S`). Display, buttons, menu, and Wi-Fi HTTP requests have been tried on real hardware; network timing, free RAM, and battery use have not been measured yet. Function names, numbers, and rules may still change.
+> **Status:** Matches launcher v1.4 (build `MCU.261203.005.S`). Display, buttons, menu, and Wi-Fi HTTP requests have been tried on real hardware; network timing, free RAM, and battery use have not been measured yet. Function names, numbers, and rules may still change.
 > Project name: **MCULauncher** (repository: `mcu-launcher`). Raspberry Pi is a trademark of Raspberry Pi Ltd; this project is not affiliated with or endorsed by Raspberry Pi Ltd.
 
 Read only this document and write **one `.py` file** at `/apps/<app_name>.py`. Do not read or modify the launcher. (日本語版: [APP_SPEC.ja.md](APP_SPEC.ja.md))
@@ -44,6 +44,7 @@ The only API an app may use.
 | `rect(x, y, w, h, color, fill=False)` | Draw rectangle |
 | `bitmap(w, h, data, x, y, color=WHITE, scale=1)` | Draw a 1-bit image in one color. `data` is `bytes` or a hex string (same layout as `ICON`). `scale` enlarges each pixel to `scale x scale`. Off-screen parts are clipped |
 | `show()` | Push frame buffer to display. Redraw only when something changes |
+| `show_rows(y, h)` | Push only `h` rows starting at row `y` (faster for small changes). It does not draw the timer pop-up; use `show()` for normal redraws |
 
 **Text metrics:** At `size=1`, half-width (ASCII) is `8 x 16 px` and full-width (Japanese) is `16 x 16 px`. `size=N` multiplies both width and height by `N`.
 
@@ -62,6 +63,7 @@ The only API an app may use.
 - **Trigger model:** Edge-triggered: fires once on press. There are no release events. The four stick directions (`"up"`, `"down"`, `"left"`, `"right"`) **auto-repeat** while held (first repeat after about 0.55 s, then about every 0.13 s).
 - **Events:** `"up"`, `"down"`, `"left"`, `"right"`, `"press"` (stick press), `"a"`, `"b"`, `"x"`, `"y"`, `"back"`, `"wake"`.
 - **`"back"`:** A long press (about 0.6 s) of the **Y** button. It always means "leave the app": return from `run` promptly. A short press of Y fires `"y"` on release instead. Use `"b"` to go up one level inside sub-screens.
+- **Reserved combination (screenshot):** Holding **Y** and pressing **A** (within about 0.6 s of pressing Y) takes a screenshot on any screen. The launcher consumes that A press, and the Y press is delivered neither as `"y"` nor as `"back"`. Apps cannot use Y+A for their own purposes.
 - **`"wake"`:** Delivered after the screen was turned back on from sleep, or after the user unlocked the device. The press that woke the screen is **consumed** (it is not delivered as a normal event). On `"wake"`, **redraw the whole screen** and refresh anything time-dependent. While the lock screen is shown, `poll()` does not return until the user has unlocked, then returns `"wake"`.
 - **`"x"`:** On the home screen, X puts the device to sleep. Inside an app, X is a normal event.
 

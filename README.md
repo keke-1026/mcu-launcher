@@ -4,11 +4,11 @@ A small launcher and app library for a Wi-Fi handheld gadget, written in MicroPy
 
 Wi-Fiつきの小さな携帯ガジェット向けの、MicroPython製ランチャーとアプリ集です。「1ファイル = 1アプリ」で、アプリの約束は短い1つの仕様書にまとまっています。人間でもAIでも、それを読むだけで新しいアプリを書けることを目指しています。
 
-> **Status: v1.3.0 (build `MCU.261203.001.S`) / early.**
-> Display, buttons, the launcher menu, Wi-Fi, and HTTP apps have been tried on one real device (Pico 2 WH + Pico-LCD-1.3). Long-term free RAM behavior and battery use are **not yet measured**. Specifications and APIs may still change.
+> **Status: v1.4 (build `MCU.261203.005.S`) / early.**
+> Display, buttons, the launcher menu, Wi-Fi, and HTTP apps have been tried on one real device (Pico 2 WH + Pico-LCD-1.3). The v1.4 additions (control center, dock, screenshots, album transfer) are implemented, but their test results are **not yet recorded**. Long-term free RAM behavior and battery use are **not yet measured**. Specifications and APIs may still change.
 >
-> **状態：v1.3.0（ビルド `MCU.261203.001.S`）／開発初期。**
-> 画面・ボタン・メニュー・Wi-Fi・HTTP連携アプリは、実機1台（Pico 2 WH + Pico-LCD-1.3）で動作を確認しました。長時間の空きRAM推移や電池の持ちは**まだ測っていません**。仕様やAPIは、今後変わる可能性があります。
+> **状態：v1.4（ビルド `MCU.261203.005.S`）／開発初期。**
+> 画面・ボタン・メニュー・Wi-Fi・HTTP連携アプリは、実機1台（Pico 2 WH + Pico-LCD-1.3）で動作を確認しました。v1.4で足した機能（コントロールセンター、ドック、スクリーンショット、アルバム転送）は、実装済みですが、確認結果は**まだ記録していません**。長時間の空きRAM推移や電池の持ちも**まだ測っていません**。仕様やAPIは、今後変わる可能性があります。
 
 <!-- TODO: Add a photo / short GIF of the device -->
 
@@ -31,6 +31,10 @@ Launcher features / ランチャーの機能:
 - Timer and stopwatch keep running in the background; the timer shows a pop-up when it ends
 - Lock screen with a passcode (4 or 6 digits), optional lock on auto-sleep
 - On-screen Japanese/English keyboard with a built-in help pop-up (`?` icon)
+- **Control Center** (press Up on the home screen): brightness, Wi-Fi reconnect, NTP sync, auto-sleep time, plus a large clock and the date
+- **Dock** (press Down on the home screen): Album, Settings, Sleep
+- **Screenshots** (hold Y, then press A): saved to the device (up to 9, raw RGB565), from any screen
+- **Album**: browse, preview, delete, and send screenshots to a phone or PC over a temporary Wi-Fi hotspot (QR codes for joining and for the page)
 - Japanese text (Misaki Gothic 8x8, drawn at 16x16) and a changeable theme color
 - Developer mode (see below)
 - ホーム画面で **Xボタン** を押すとスリープ（画面を消す）、**Yボタン長押し** で「戻る」
@@ -70,9 +74,14 @@ Launcher features / ランチャーの機能:
 |---|---|
 | Stick left / right | Switch app (home screen) |
 | Stick press or A | Open the app |
+| Stick up (home screen) | Open the Control Center |
+| Stick down (home screen) | Open the Dock (Album / Settings / Sleep) |
 | X (home screen) | Sleep (screen off) |
 | Y long press (~0.6 s) | Back / leave the app |
+| Hold Y, then press A | Take a screenshot (works on any screen) |
 | B | Go up one level inside a screen |
+
+**Album:** stick moves the cursor, A opens a preview, Y marks / unmarks a picture, X sends the marked pictures (or the one under the cursor) to a phone or PC, B goes back. On the send screens, follow the two QR codes: join the `MCU-XXXX` Wi-Fi, then open the page and save the pictures as PNG.
 
 ## Developer mode / 開発者モード
 
@@ -97,6 +106,7 @@ In Settings, open the Info tab and press A on the **Build** row 7 times. A "Dev"
 /launcher/          Launcher modules / ランチャー本体
 /apps/              Apps, one .py file each / アプリ（1ファイル1アプリ）
 /data/              Saved settings and app data (JSON, gitignored) / 保存先（Git管理外）
+/shots/             Screenshots, created on the device (up to 9 files) / スクリーンショット（ボード上に自動作成）
 /assets/            font.bin (Japanese bitmap font), credits.txt
 /docs/              Specifications / 仕様書
 ```
@@ -105,10 +115,21 @@ In Settings, open the Info tab and press A on the **Build** row 7 times. A "Dev"
 
 - `config.py` and everything in `/data/` (`settings.json` etc.) are in `.gitignore`. **Never commit them.** They contain your Wi-Fi password, server token, and passcode.
 - Wi-Fi password and passcode set in the Settings app are stored on the device as **plain text** in `/data/settings.json`. The passcode is a convenience lock, not strong protection: anyone who connects the device to a PC can read the file.
+- Screenshots are stored unencrypted in `/shots/`, and may show anything that was on the screen (for example the Wi-Fi password field). Delete them in the Album when you no longer need them.
+- The Album's send feature starts a temporary Wi-Fi hotspot with a random name (`MCU-XXXX`) and a random 8-digit password. The page itself has no login, so anyone who joins the hotspot during a transfer can download the selected pictures. Close the transfer screen when you are done.
 - `config.py` と `/data/` の中身（`settings.json` など）は、`.gitignore` に入っています。**絶対にコミットしないでください。** Wi-Fiのパスワード、サーバーのトークン、パスコードが入っています。
 - 設定アプリで入れたWi-Fiのパスワードとパスコードは、`/data/settings.json` に**平文で**保存されます。パスコードは、手軽なロックであって、強い保護ではありません。ボードをPCにつなげば、中身は読めます。
+- スクリーンショットは、暗号化されずに `/shots/` に保存されます。画面に出ていたもの（例：Wi-Fiのパスワードの入力欄）が、そのまま写ることがあります。不要になったら、アルバムで消してください。
+- アルバムの転送機能は、ランダムな名前（`MCU-XXXX`）とランダムな8桁のパスワードの、一時的なWi-Fiホットスポットを立ち上げます。ページ自体にログインはないので、転送中にホットスポットへ入った人は、選んだ画像を保存できます。終わったら、転送画面を閉じてください。
 
 ## Changes / 変更履歴
+
+**v1.4 (`MCU.261203.005.S`, 2026-12-03)**
+- Control Center (Up on the home screen): brightness, Wi-Fi reconnect, NTP sync, auto-sleep time
+- Dock (Down on the home screen): Album, Settings, Sleep
+- Screenshots: hold Y, then press A; saved to `/shots/` (up to 9 files)
+- Album (`launcher/album.py`): grid, preview, delete, multi-select, and transfer over a temporary Wi-Fi hotspot with QR codes (`launcher/qrcode.py`); the page converts pictures to PNG in the browser
+- Partial screen updates (`Screen.show_rows()`) for smoother small changes
 
 **v1.3.0 (`MCU.261203.001.S`, 2026-12-03)**
 - Added Weather app (`apps/weather.py`): 3-day & hourly forecasts via Open-Meteo, place search, IP geolocation, offline cache

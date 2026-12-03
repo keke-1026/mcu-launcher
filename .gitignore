@@ -3,5 +3,6 @@ __pycache__/
 *.pyc
 data/*.json
 data/*.tmp
+shots/
 .DS_Store
 .vscode/
