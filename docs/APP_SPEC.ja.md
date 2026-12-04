@@ -1,6 +1,6 @@
-# MCULauncher アプリ仕様書（v0.5 / 実機1台で確認）
+# MCULauncher アプリ仕様書（v0.6 / 実機1台で確認）
 
-> **状態：** ランチャー v1.4（ビルド `MCU.261203.005.S`）に対応。画面・ボタン・メニュー・Wi-Fi通信は実機で動作を確認しました。通信の所要時間、空きRAM、電池の持ちは、まだ測っていません。関数名、数値、ルールは変わる可能性があります。
+> **状態：** ランチャー v1.6（ビルド `MCU.261205.010.S`）に対応。画面・ボタン・メニュー・Wi-Fi通信は実機で動作を確認しました。通信の所要時間、空きRAM、電池の持ちは、まだ測っていません。関数名、数値、ルールは変わる可能性があります。
 > プロジェクト名：**MCULauncher**（リポジトリ：`mcu-launcher`）。Raspberry Piは、Raspberry Pi Ltdの商標です。このプロジェクトは、Raspberry Pi Ltdとは関係がなく、承認も受けていません。
 
 この文書だけを読み、`/apps/<app_name>.py` を **1ファイル** 作成する。ランチャー本体は参照・変更しない。（English: [APP_SPEC.md](APP_SPEC.md)）
@@ -12,12 +12,12 @@
 - **ファイル構成:**
   - `/main.py` — ランチャー（編集しない）
   - `/config.py` — Wi-Fi、サーバーURL、トークン（アプリから読まない、書き込まない）
-  - `/apps/<name>.py` — 1ファイル = 1アプリ（コピーで追加、削除で除去。`_` で始まるファイルは無視される）
+  - `/apps/<name>.py` — 1ファイル = 1アプリ（コピーまたはストア経由で追加、ホーム編集メニュー・ストア・PCから削除。`_` で始まるファイルは無視される）
 
 ## アプリが必ず持つもの
 
-- `NAME: str` — メニューに出す名前。メニューは `size=2` で描くので、全角7文字または半角15文字まで入る。1行の文字列リテラルで書く（`NAME = "時計"`）。ランチャーは、アプリをimportせず、ファイルの文字から読み取る。
-- `ICON: str` — 任意。ドット絵のアイコン。こちらも1行の文字列リテラルで、`"<幅>x<高さ>:<16進数>"` の形にする。1ピクセル1ビット、上の行から順に、各行は1バイト単位に切り上げ、いちばん左のピクセルが最上位ビット。最大64x64で、**32x32を推奨**（128バイト＝16進数256文字）。小さいアイコンは、64x64の枠に収まる整数倍に拡大される。`ICON` を書かないと、`NAME` の頭文字を枠で囲んだ表示になる。
+- `NAME: str` — メニューに出す名前。1×1のホーム画面では `size=2` で描くので、全角7文字または半角15文字まできれいに入る。それを超える場合は `size=1` に縮小され、選択中に自動で横スクロール（マーキー）する（2×2・3×3のグリッド表示でも長い名前は省略＋マーキー表示になる）。1行の文字列リテラルで書く（`NAME = "時計"`）。ランチャーは、アプリをimportせず、ファイルの文字から読み取る。
+- `ICON: str` — 任意。ドット絵のアイコン。こちらも1行の文字列リテラルで、`"<幅>x<高さ>:<16進数>"` の形にする。1ピクセル1ビット、上の行から順に、各行は1バイト単位に切り上げ、いちばん左のピクセルが最上位ビット。最大64x64で、**32x32を推奨**（128バイト＝16進数256文字）。小さいアイコンは、1×1では64x64の枠（2×2・3×3グリッド、ドック、ストア一覧では32x32の枠）に収まる整数倍に拡大される。`ICON` を書かないと、`NAME` の頭文字を枠で囲んだ表示になる。
 - `def run(ctx) -> None` — 唯一の入口。**importしたときに処理を実行しない。**
 
 ## 使えるもの・制約
@@ -79,20 +79,21 @@
 - **通信中の入力:** 止まっている間は入力を**読まない**。通信中のボタン（`"back"` を含む）は、キューに溜まらず、**失われる**。
 - **必ずやること:** `post_json` / `get_json` の**前に**、「送信中」を出す。自分で描いて `show()` するか、`ctx.loading("...")` を呼ぶ。`{}` のような空のJSONも成功なので、結果は必ず `is not None` で確認する（真偽では判定しない）。
 
-**システム向けのメソッド**（設定アプリが使う。普通のアプリはほぼ使わない。どれも、実行中はブロックして、入力が失われる）:
+**システム向けのメソッド**（設定アプリが使う。普通のアプリはほぼ使わない。ブロックするメソッドの実行中は入力が失われる）:
 
 | メソッド | 仕様 |
 |---|---|
 | `scan_wifi() -> list[(ssid, rssi, auth)]` | 近くのアクセスポイントを、電波の強い順に返す。数秒かかる |
 | `connect_now(ssid, password, timeout_ms=10000) -> bool` | いま接続して、最大 `timeout_ms` 待つ。入力した情報は、再接続のために覚えておく |
 | `sync_time() -> bool` | いまNTPで時計を合わせる |
+| `set_hostname(name)` | 端末のホスト名を更新する（ASCII名のみ） |
 | `current_ssid() -> str`、`wifi_state() -> "ok" \| "off"`、`wifi_rssi() -> int \| None`、`wifi_bars() -> 0〜4` | 状態の確認（すぐ返る） |
 
 ### `ctx.storage`（保存）
 
 - **`load(key, default=None) -> Any`**: このアプリ専用の、JSONで表せる値を読む。リストや辞書は、コピーが返る。
 - **`save(key, value) -> None`**: JSONで表せる値を書く。**値が変わったときだけ呼ぶ**（フラッシュを守るため、毎ループは呼ばない）。ランチャー側も、同じ値の書き込みは飛ばす。1アプリの合計は、約32KB（32,768バイト）まで。超えると `ValueError` になる。
-- データは、`/data/<アプリ名>.json` に平文で入る。PCから読まれて困る秘密は、入れない。
+- データは、`/data/<アプリ名>.json` に平文で入る。PCから読まれて困る秘密は、入れない。ストアやホームの編集メニューからアプリを削除するとき、ユーザーはデータを残すか一緒に削除するかを選べる。
 
 ### `ctx.time`（時計）
 
@@ -109,7 +110,7 @@
 
 ### `ctx.timer` と `ctx.sw`（共有のタイマーとストップウォッチ）
 
-タイマー1つとストップウォッチ1つを、全アプリで共有する。アプリを出ても動き続ける。ホーム画面の下に状態が出て、タイマーが終わると、どの画面でもポップアップが出る。
+タイマー1つとストップウォッチ1つを、全アプリで共有する。アプリを出ても動き続ける。1×1のホーム画面では下部（2×2・3×3のグリッド表示では上部中央）に状態が出て、タイマーが終わると、どの画面でもポップアップが出る。
 
 | オブジェクト | メンバー |
 |---|---|
@@ -182,7 +183,7 @@ def draw(ctx, index):
     s = ctx.screen
     s.clear()
     for i, p in enumerate(PRESETS):
-        color = s.GREEN if i == index else s.WHITE   # 選択中はテーマカラー
+        color = s.GREEN if i == index else s.WHITE
         s.text(p, 20, 40 + i * 40, color, 2)
     s.show()
 
@@ -190,14 +191,14 @@ def draw(ctx, index):
 def draw_message(ctx, msg):
     s = ctx.screen
     s.clear()
-    x = (s.width - s.text_width(msg, 2)) // 2        # 中央寄せ
+    x = (s.width - s.text_width(msg, 2)) // 2
     s.text(msg, x, 110, s.WHITE, 2)
     s.show()
 
 
 def run(ctx):
     index = 0
-    result_until = None          # 結果表示中でなければ None
+    result_until = None
     draw(ctx, index)
     while True:
         e = ctx.input.poll()
@@ -207,7 +208,6 @@ def run(ctx):
             draw(ctx, index)
 
         if result_until is not None:
-            # 結果表示中：止まらずに待つ
             if time.ticks_diff(time.ticks_ms(), result_until) >= 0:
                 result_until = None
                 draw(ctx, index)
@@ -218,10 +218,10 @@ def run(ctx):
             index = (index - 1) % len(PRESETS)
             draw(ctx, index)
         elif e == "press":
-            ctx.loading("送信中...")                  # 通信の前に表示する
+            ctx.loading("送信中...")
             res = ctx.net.post_json("/send", {"text": PRESETS[index]})
-            draw_message(ctx, "OK" if res is not None else "NG")   # is not None で確認する
-            result_until = time.ticks_add(time.ticks_ms(), 800)    # 800ms、止まらずに待つ
+            draw_message(ctx, "OK" if res is not None else "NG")
+            result_until = time.ticks_add(time.ticks_ms(), 800)
 
         time.sleep_ms(20)
 ```
@@ -230,7 +230,7 @@ def run(ctx):
 
 - ランチャー稼働中の実際の空きRAMと、1回の確保の上限
 - 通信タイムアウトの最終値と、通信中に `"back"` で中断できるようにするか
-- 文字入力のAPIを `ctx` に入れるか（いまは、画面上のキーボードとパスコード入力がランチャー内部の機能で、内蔵アプリが直接importしている）
+- 文字入力・パスコード入力・マーキーのAPIを `ctx` に入れるか（いまは `launcher.keyboard` / `launcher.lock` / `launcher.marquee` がランチャー内部の機能で、内蔵アプリが直接importしている）
 - ボタンをタイマーで裏から読み、`ctx.net` 中の押下を失わずにキューへ溜めるか
 - `ctx.power` の明るさ・無操作の設定を、別の「システム用API」に分けるか
 - 保存しているWi-Fiのパスワードとパスコードの、暗号化やハッシュ化
