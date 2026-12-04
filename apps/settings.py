@@ -3,8 +3,14 @@ import os
 import sys
 import time
 
+try:
+    import ujson as json
+except ImportError:
+    import json
+
 from launcher.keyboard import input_text
 from launcher.lock import get_passcode, input_pin, notify_manual_sleep, set_auto_sleep_lock
+from launcher.marquee import Marquee, fit_text
 from launcher.net import DEFAULT_DEVICE_NAME, is_ascii_name
 from launcher.version import BUILD, VERSION
 
@@ -13,6 +19,11 @@ ICON = "32x32:000000000000000000000000000ff000000ff000000e7000020e704003dc3bc007
 
 BRIGHTNESS_STEPS = (100, 75, 50, 25)
 IDLE_STEPS = (60, 180, 0, 30)
+GRID_STEPS = (1, 2, 3)
+
+DEFAULT_STORE_URL = "https://cdn.ke2.jp/file/catalog.json"
+STORE_DEFAULTS_PATH = "/data/store_defaults.json"
+FALLBACK_DEFAULT_APPS = ("settings", "store", "clock", "memo", "weather", "calc")
 
 CREDITS_PATH = "/assets/credits.txt"
 DEFAULT_CREDITS = (
@@ -59,19 +70,15 @@ def _sel_bg(s, rgb_tuple):
 
 
 def _fit_val(s, text, max_w):
-    if s.text_width(text, 1) <= max_w:
-        return text
-    ell = "..."
-    ew = s.text_width(ell, 1)
-    out = ""
-    w = 0
-    for ch in text:
-        cw = s.text_width(ch, 1)
-        if w + cw + ew > max_w:
-            break
-        out += ch
-        w += cw
-    return out + ell
+    return fit_text(s, text, max_w, ell="...")
+
+
+def _draw_right_val(s, val, right_x, y, max_w, col, mq=None):
+    if s.text_width(val, 1) <= max_w:
+        s.text(val, right_x - s.text_width(val, 1), y, col, 1)
+    else:
+        disp = mq.text(s, val, max_w, ell="...") if mq is not None else _fit_val(s, val, max_w)
+        s.text(disp, right_x - max_w, y, col, 1)
 
 
 def _load_device_name(storage):
@@ -79,6 +86,54 @@ def _load_device_name(storage):
     if isinstance(raw, str) and raw.strip():
         return raw.strip()
     return DEFAULT_DEVICE_NAME
+
+
+def _load_home_grid(storage):
+    val = storage.load("home_grid", 1)
+    return val if val in GRID_STEPS else 1
+
+
+def _load_store_url(storage):
+    raw = storage.load("store_url", DEFAULT_STORE_URL)
+    if isinstance(raw, str):
+        u = raw.strip()
+        if u.startswith("http://") or u.startswith("https://"):
+            return u
+    return DEFAULT_STORE_URL
+
+
+def _load_default_apps():
+    try:
+        with open(STORE_DEFAULTS_PATH, "r") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("defaults"), list):
+            items = [x for x in data["defaults"] if isinstance(x, str) and x]
+            if items:
+                keep = set(items)
+                for req in FALLBACK_DEFAULT_APPS:
+                    keep.add(req)
+                return keep
+    except Exception:
+        pass
+    return None
+
+
+def _cleanup_non_default_apps(default_apps):
+    if default_apps is None:
+        return
+    try:
+        files = os.listdir("/apps")
+    except OSError:
+        return
+    for fn in files:
+        if not fn.endswith(".py") or fn.startswith("_"):
+            continue
+        mod = fn[:-3]
+        if mod not in default_apps:
+            try:
+                os.remove("/apps/" + fn)
+            except OSError:
+                pass
 
 
 def _draw_tabs(s, tabs, tab):
@@ -101,7 +156,7 @@ def _fmt_idle(sec):
     return "%d秒" % sec
 
 
-def _draw_settings(ctx, items, cursor, top, msg, hl_bg):
+def _draw_settings(ctx, items, cursor, top, msg, hl_bg, mq=None):
     s = ctx.screen
     visible = 5
     for idx in range(top, min(top + visible, len(items))):
@@ -116,10 +171,12 @@ def _draw_settings(ctx, items, cursor, top, msg, hl_bg):
             col = s.GREEN if selected else s.WHITE
         s.text(label, 14, y, col, 1)
         if val:
-            s.text(val, 226 - s.text_width(val, 1), y, col, 1)
+            max_w = max(48, 206 - s.text_width(label, 1))
+            _draw_right_val(s, val, 226, y, max_w, col, mq=(mq if selected else None))
 
     if msg:
-        s.text(msg, (240 - s.text_width(msg, 1)) // 2, 182, s.GREEN, 1)
+        m_disp = _fit_val(s, msg, 224)
+        s.text(m_disp, (240 - s.text_width(m_disp, 1)) // 2, 182, s.GREEN, 1)
 
     h1 = "上下:選択 A:変更/実行"
     h2 = "左右:タブ切替 B/Y長押:戻る"
@@ -141,7 +198,7 @@ def _gather_info(ctx):
     if wlan.isconnected():
         ip = wlan.ifconfig()[0]
         rssi = ctx.net.wifi_rssi()
-        ssid = ctx.net.current_ssid()[:10]
+        ssid = ctx.net.current_ssid()
         wifi_str = "%s (%d)" % (ssid, rssi) if rssi is not None else ssid
     else:
         ip = "0.0.0.0"
@@ -149,7 +206,7 @@ def _gather_info(ctx):
 
     up_s = time.ticks_diff(time.ticks_ms(), ctx.boot_ms) // 1000
     up_str = "%02d:%02d:%02d" % (up_s // 3600, (up_s % 3600) // 60, up_s % 60)
-    dev_name = _fit_val(ctx.screen, _load_device_name(ctx.storage), 144)
+    dev_name = _load_device_name(ctx.storage)
 
     return (
         ("端末名", dev_name),
@@ -164,7 +221,7 @@ def _gather_info(ctx):
     )
 
 
-def _draw_info(s, rows, cursor, top, msg, hl_bg):
+def _draw_info(s, rows, cursor, top, msg, hl_bg, mq=None):
     visible = 6
     for idx in range(top, min(top + visible, len(rows))):
         k, v = rows[idx]
@@ -175,10 +232,12 @@ def _draw_info(s, rows, cursor, top, msg, hl_bg):
         k_col = s.GREEN if selected else s.rgb(160, 160, 160)
         v_col = s.GREEN if selected else s.WHITE
         s.text(k, 12, y, k_col, 1)
-        s.text(v, 228 - s.text_width(v, 1), y, v_col, 1)
+        max_w = max(48, 210 - s.text_width(k, 1))
+        _draw_right_val(s, v, 228, y, max_w, v_col, mq=(mq if selected else None))
 
     if msg:
-        s.text(msg, (240 - s.text_width(msg, 1)) // 2, 182, s.GREEN, 1)
+        m_disp = _fit_val(s, msg, 224)
+        s.text(m_disp, (240 - s.text_width(m_disp, 1)) // 2, 182, s.GREEN, 1)
 
     h1 = "上下:選択 A:決定/再計測"
     h2 = "左右:タブ切替 B/Y長押:戻る"
@@ -186,22 +245,31 @@ def _draw_info(s, rows, cursor, top, msg, hl_bg):
     s.text(h2, (240 - s.text_width(h2, 1)) // 2, 219, s.rgb(150, 150, 150), 1)
 
 
-def _draw_dev(s, cursor, msg, hl_bg):
+def _draw_dev(s, cursor, msg, hl_bg, store_url, mq=None):
+    url_disp = store_url
+    if url_disp.startswith("https://"):
+        url_disp = url_disp[8:]
+    elif url_disp.startswith("http://"):
+        url_disp = url_disp[7:]
     items = (
         ("RAM解放", "実行"),
         ("ファイル書き換え", "開く"),
+        ("ストアURL", url_disp),
+        ("ストアURL初期化", "実行"),
     )
     for idx, (label, val) in enumerate(items):
-        y = 42 + idx * 30
+        y = 40 + idx * 30
         selected = (idx == cursor)
         if selected:
             s.rect(8, y - 4, 224, 24, hl_bg, True)
         col = s.GREEN if selected else s.WHITE
         s.text(label, 14, y, col, 1)
-        s.text(val, 226 - s.text_width(val, 1), y, col, 1)
+        max_w = max(48, 206 - s.text_width(label, 1))
+        _draw_right_val(s, val, 226, y, max_w, col, mq=(mq if selected else None))
 
     if msg:
-        s.text(msg, (240 - s.text_width(msg, 1)) // 2, 174, s.GREEN, 1)
+        m_disp = _fit_val(s, msg, 224)
+        s.text(m_disp, (240 - s.text_width(m_disp, 1)) // 2, 174, s.GREEN, 1)
 
     h1 = "上下:選択 A:実行"
     h2 = "左右:タブ切替 B/Y長押:戻る"
@@ -236,15 +304,16 @@ def _confirm_reset_data(ctx):
             s.rect(0, 30, 240, 1, s.rgb(80, 40, 40), True)
 
             lines = (
-                "/data/とスクショを全削除し",
-                "初期状態に戻します。",
+                "/data/とスクショ・追加アプリを",
+                "削除し初期状態に戻します。",
+                "デフォルトアプリは残ります。",
                 "",
-                "設定・WiFi・PIN・スクショ等が",
-                "消去され自動で再起動します。",
+                "設定・WiFi・PIN等が消去され",
+                "自動で再起動します。",
             )
             for i, line in enumerate(lines):
                 if line:
-                    s.text(line, 12, 46 + i * 22, s.WHITE, 1)
+                    s.text(line, 12, 42 + i * 22, s.WHITE, 1)
 
             h1 = "A:初期化して再起動"
             h2 = "B / Y長押:中止して戻る"
@@ -348,8 +417,10 @@ def _show_credits(ctx):
         time.sleep_ms(15)
 
 
-def _draw_wifi_list(s, aps, cursor, hl_bg):
+def _draw_wifi_list(s, aps, cursor, hl_bg, mq=None):
     s.clear()
+    if mq is not None:
+        mq.begin(("wifi", cursor))
     s.text("WiFi選択", 10, 8, s.GREEN, 1)
     cnt = "%d件" % len(aps)
     s.text(cnt, 230 - s.text_width(cnt, 1), 8, s.rgb(160, 160, 160), 1)
@@ -369,10 +440,13 @@ def _draw_wifi_list(s, aps, cursor, hl_bg):
                 s.rect(6, y - 3, 228, 24, hl_bg, True)
             col = s.GREEN if sel else s.WHITE
             prefix = "*" if auth != 0 else " "
-            label = prefix + ssid[:16]
-            s.text(label, 10, y, col, 1)
             r_str = "%ddB" % rssi
-            s.text(r_str, 230 - s.text_width(r_str, 1), y, col, 1)
+            rw = s.text_width(r_str, 1)
+            max_w = max(48, 214 - rw)
+            raw_lbl = prefix + ssid
+            label = mq.text(s, raw_lbl, max_w, ell="...") if (sel and mq is not None) else _fit_val(s, raw_lbl, max_w)
+            s.text(label, 10, y, col, 1)
+            s.text(r_str, 230 - rw, y, col, 1)
 
     h1 = "上下:選択 A:決定 X:再検索"
     h2 = "B / Y長押:戻る"
@@ -386,15 +460,17 @@ def _wifi_setup(ctx, hl_bg):
     aps = ctx.net.scan_wifi()
     ctx.input.clear()
     cursor = 0
+    mq = Marquee()
     dirty = True
 
     while True:
         if dirty and ctx.power.screen_on():
-            _draw_wifi_list(ctx.screen, aps, cursor, hl_bg)
+            _draw_wifi_list(ctx.screen, aps, cursor, hl_bg, mq=mq)
             dirty = False
 
         e = ctx.input.poll()
         if e == "wake":
+            mq.reset()
             dirty = True
         elif e in ("back", "b"):
             return ""
@@ -403,6 +479,7 @@ def _wifi_setup(ctx, hl_bg):
             aps = ctx.net.scan_wifi()
             ctx.input.clear()
             cursor = 0
+            mq.reset()
             dirty = True
         elif e == "up" and aps:
             cursor = (cursor - 1) % len(aps)
@@ -419,6 +496,7 @@ def _wifi_setup(ctx, hl_bg):
                 pw = input_text(ctx, title="SSID:" + ssid[:16], initial="", max_len=63, allow_jp=False)
                 ctx.input.clear()
                 if pw is None:
+                    mq.reset()
                     dirty = True
                     continue
             ctx.loading("loading...", sync=False)
@@ -430,6 +508,8 @@ def _wifi_setup(ctx, hl_bg):
                 return "WiFi接続・保存完了"
             return "WiFi接続失敗"
 
+        if ctx.power.screen_on() and mq.tick():
+            dirty = True
         time.sleep_ms(15)
 
 
@@ -515,9 +595,12 @@ def run(ctx):
     build_taps = 0
     dev_cursor = 0
     dev_msg = ""
+    mq = Marquee()
     dirty = True
 
     device_name = _load_device_name(ctx.storage)
+    home_grid = _load_home_grid(ctx.storage)
+    store_url = _load_store_url(ctx.storage)
     cur_pin = get_passcode()
     pin_val = ("%d桁" % len(cur_pin)) if cur_pin else "OFF"
     auto_lock = bool(ctx.storage.load("auto_sleep_lock", True))
@@ -538,12 +621,13 @@ def run(ctx):
             tab = len(tabs) - 1
 
         cur_ssid = ctx.net.current_ssid()
-        wifi_val = cur_ssid[:8] if cur_ssid else "未設定"
+        wifi_val = cur_ssid if cur_ssid else "未設定"
         items = (
-            ("端末名", _fit_val(s, device_name, 144)),
+            ("端末名", device_name),
             ("WiFi設定", wifi_val),
             ("パスコード", pin_val),
             ("テーマカラー", theme_hex),
+            ("ホーム表示", "%dx%d" % (home_grid, home_grid)),
             ("画面の明るさ", "%d%%" % ctx.power.get_brightness()),
             ("自動スリープ", _fmt_idle(ctx.power.get_idle_seconds())),
             ("自動スリープ時ロック", "ON" if auto_lock else "OFF"),
@@ -571,18 +655,22 @@ def run(ctx):
             s.clear()
             _draw_tabs(s, tabs, tab)
             if tab == 0:
-                _draw_settings(ctx, items, cursor, top, msg, hl_bg)
+                mq.begin(("set", cursor, device_name, wifi_val))
+                _draw_settings(ctx, items, cursor, top, msg, hl_bg, mq=mq)
             elif tab == 1:
                 if info_rows is None:
                     info_rows = _gather_info(ctx)
-                _draw_info(s, info_rows, info_cursor, info_top, info_msg, hl_bg)
+                mq.begin(("info", info_cursor))
+                _draw_info(s, info_rows, info_cursor, info_top, info_msg, hl_bg, mq=mq)
             else:
-                _draw_dev(s, dev_cursor, dev_msg, hl_bg)
+                mq.begin(("dev", dev_cursor, store_url))
+                _draw_dev(s, dev_cursor, dev_msg, hl_bg, store_url, mq=mq)
             s.show()
             dirty = False
 
         e = ctx.input.poll()
         if e == "wake":
+            mq.reset()
             dirty = True
         elif e in ("back", "b"):
             return
@@ -654,40 +742,45 @@ def run(ctx):
                             ctx.storage.save("theme_color", theme_hex)
                             msg = "テーマカラーを変更しました"
                 elif cursor == 4:
+                    idx = GRID_STEPS.index(home_grid) if home_grid in GRID_STEPS else 0
+                    home_grid = GRID_STEPS[(idx + 1) % len(GRID_STEPS)]
+                    ctx.storage.save("home_grid", home_grid)
+                    msg = "ホーム表示: %dx%d" % (home_grid, home_grid)
+                elif cursor == 5:
                     cur = ctx.power.get_brightness()
                     idx = BRIGHTNESS_STEPS.index(cur) if cur in BRIGHTNESS_STEPS else 0
                     nxt = BRIGHTNESS_STEPS[(idx + 1) % len(BRIGHTNESS_STEPS)]
                     ctx.power.set_brightness(nxt)
                     ctx.storage.save("brightness", nxt)
                     msg = "明るさを保存しました"
-                elif cursor == 5:
+                elif cursor == 6:
                     cur = ctx.power.get_idle_seconds()
                     idx = IDLE_STEPS.index(cur) if cur in IDLE_STEPS else 0
                     nxt = IDLE_STEPS[(idx + 1) % len(IDLE_STEPS)]
                     ctx.power.set_idle_seconds(nxt)
                     ctx.storage.save("idle_seconds", nxt)
                     msg = "スリープ設定を保存しました"
-                elif cursor == 6:
+                elif cursor == 7:
                     auto_lock = not auto_lock
                     set_auto_sleep_lock(auto_lock)
                     ctx.storage.save("auto_sleep_lock", auto_lock)
                     msg = "自動スリープ時ロック: " + ("ON" if auto_lock else "OFF")
-                elif cursor == 7:
+                elif cursor == 8:
                     anim_on = not anim_on
                     ctx.storage.save("animation", anim_on)
                     msg = "アニメーション: " + ("ON" if anim_on else "OFF")
-                elif cursor == 8:
+                elif cursor == 9:
                     ctx.loading("loading...", sync=True)
                     ok = ctx.net.sync_time()
                     ctx.input.clear()
                     msg = "時刻を同期しました" if ok else "同期失敗(WiFi未接続)"
-                elif cursor == 9:
+                elif cursor == 10:
                     notify_manual_sleep()
                     ctx.power.backlight(False)
                     ctx.input.clear()
                     time.sleep_ms(120)
                     return
-                elif cursor == 10:
+                elif cursor == 11:
                     ctx.input.clear()
                     if _confirm_reset_data(ctx):
                         s.clear()
@@ -696,6 +789,7 @@ def run(ctx):
                         s.text(t1, (240 - s.text_width(t1, 1)) // 2, 92, s.WHITE, 1)
                         s.text(t2, (240 - s.text_width(t2, 1)) // 2, 118, s.GREEN, 1)
                         s.show()
+                        default_apps = _load_default_apps()
                         _rmtree("/data")
                         try:
                             os.mkdir("/data")
@@ -706,10 +800,12 @@ def run(ctx):
                             os.mkdir("/shots")
                         except OSError:
                             pass
+                        _cleanup_non_default_apps(default_apps)
                         time.sleep_ms(600)
                         import machine
                         machine.reset()
                     ctx.input.clear()
+                mq.reset()
                 dirty = True
         elif tab == 1:
             if info_rows is None:
@@ -749,14 +845,15 @@ def run(ctx):
                     build_taps = 0
                     info_rows = _gather_info(ctx)
                     info_msg = "情報を更新しました"
+                mq.reset()
                 dirty = True
         else:
             if e == "up":
-                dev_cursor = (dev_cursor - 1) % 2
+                dev_cursor = (dev_cursor - 1) % 4
                 dev_msg = ""
                 dirty = True
             elif e == "down":
-                dev_cursor = (dev_cursor + 1) % 2
+                dev_cursor = (dev_cursor + 1) % 4
                 dev_msg = ""
                 dirty = True
             elif e in ("a", "press"):
@@ -774,6 +871,29 @@ def run(ctx):
                         sys.modules.pop("launcher.dev_editor", None)
                         gc.collect()
                     ctx.input.clear()
+                elif dev_cursor == 2:
+                    ctx.input.clear()
+                    raw_url = input_text(ctx, title="ストアURL(空で初期値)", initial=store_url, max_len=128, allow_jp=False)
+                    ctx.input.clear()
+                    if raw_url is not None:
+                        u = raw_url.strip()
+                        if not u:
+                            store_url = DEFAULT_STORE_URL
+                            ctx.storage.save("store_url", store_url)
+                            dev_msg = "初期URLに戻しました"
+                        elif u.startswith("http://") or u.startswith("https://"):
+                            store_url = u
+                            ctx.storage.save("store_url", store_url)
+                            dev_msg = "ストアURLを保存しました"
+                        else:
+                            dev_msg = "http(s)://から入力"
+                elif dev_cursor == 3:
+                    store_url = DEFAULT_STORE_URL
+                    ctx.storage.save("store_url", store_url)
+                    dev_msg = "初期URLに戻しました"
+                mq.reset()
                 dirty = True
 
+        if ctx.power.screen_on() and mq.tick():
+            dirty = True
         time.sleep_ms(15)

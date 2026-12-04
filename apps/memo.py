@@ -1,6 +1,7 @@
 import time
 
 from launcher.keyboard import input_text
+from launcher.marquee import Marquee, fit_text
 
 NAME = "メモ"
 ICON = "32x32:00000000000000000000000007ffffe007ffffe0060000600600006006000060067ffe60067ffe60060000600600006006000060067ffe60067ffe60060000600600006006000060067ffe60067ffe60060000600600006006000060067fc060067fc060060000600600006007ffffe007ffffe0000000000000000000000000"
@@ -14,18 +15,6 @@ def _now_str(ctx):
     if t is None:
         return ""
     return "%02d/%02d %02d:%02d" % (t[1], t[2], t[3], t[4])
-
-
-def _fit_head(s, text, max_w):
-    out = ""
-    w = 0
-    for ch in text:
-        cw = s.text_width(ch, 1)
-        if w + cw > max_w:
-            break
-        out += ch
-        w += cw
-    return out
 
 
 def _wrap_text(s, text, max_w):
@@ -46,8 +35,10 @@ def _wrap_text(s, text, max_w):
     return lines
 
 
-def _draw_list(s, notes, cursor):
+def _draw_list(s, notes, cursor, mq=None):
     s.clear()
+    if mq is not None:
+        mq.begin(("memo_list", cursor, len(notes)))
     s.text("メモ", 10, 8, s.GREEN, 1)
     cnt = "%d件" % len(notes)
     s.text(cnt, 230 - s.text_width(cnt, 1), 8, s.rgb(160, 160, 160), 1)
@@ -70,7 +61,9 @@ def _draw_list(s, notes, cursor):
             col = s.GREEN if sel else s.WHITE
             dt = item.get("at", "")[:5]
             dt_w = s.text_width(dt, 1) if dt else 0
-            title = _fit_head(s, item.get("text", ""), 212 - dt_w)
+            max_w = 212 - dt_w
+            raw_txt = item.get("text", "")
+            title = mq.text(s, raw_txt, max_w) if (sel and mq is not None) else fit_text(s, raw_txt, max_w)
             s.text(title, 10, y, col, 1)
             if dt:
                 s.text(dt, 230 - dt_w, y, s.rgb(140, 140, 140) if not sel else col, 1)
@@ -165,6 +158,7 @@ def run(ctx):
     if not isinstance(notes, list):
         notes = []
     cursor = 0
+    mq = Marquee()
     dirty = True
 
     while True:
@@ -174,11 +168,14 @@ def run(ctx):
             cursor = 0
 
         if dirty and ctx.power.screen_on():
-            _draw_list(ctx.screen, notes, cursor)
+            _draw_list(ctx.screen, notes, cursor, mq=mq)
             dirty = False
 
         e = ctx.input.poll()
-        if e in ("back", "b"):
+        if e == "wake":
+            mq.reset()
+            dirty = True
+        elif e in ("back", "b"):
             return
         elif e == "up" and notes:
             cursor = (cursor - 1) % len(notes)
@@ -195,6 +192,7 @@ def run(ctx):
                     notes.insert(0, {"text": txt, "at": _now_str(ctx)})
                     ctx.storage.save("notes", notes)
                     cursor = 0
+            mq.reset()
             dirty = True
         elif e in ("a", "press") and notes:
             ctx.input.clear()
@@ -202,6 +200,9 @@ def run(ctx):
             ctx.input.clear()
             if res == "home":
                 return
+            mq.reset()
             dirty = True
 
+        if ctx.power.screen_on() and mq.tick():
+            dirty = True
         time.sleep_ms(15)

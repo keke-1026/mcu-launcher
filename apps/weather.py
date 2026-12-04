@@ -7,6 +7,7 @@ except ImportError:
     import requests
 
 from launcher.keyboard import input_text
+from launcher.marquee import Marquee, fit_text
 from launcher.storage import Storage
 
 NAME = "天気"
@@ -362,7 +363,7 @@ def _search_places(ctx, query):
             sub = "%s, %s" % (admin, cc)
         out.append({
             "name": name[:14],
-            "sub": sub[:16],
+            "sub": sub[:24],
             "lat": float(lat),
             "lon": float(lon),
         })
@@ -393,18 +394,25 @@ def _fmt_temp(v, dec=1):
     return "%.1f" % v
 
 
-def _draw_header(s, loc_name, idx, total, right_txt):
-    title = "%s (%d/%d)" % (loc_name[:9], idx + 1, total)
-    s.text(title, 8, 5, s.GREEN, 1)
+def _draw_header(s, loc_name, idx, total, right_txt, mq=None):
+    rw = s.text_width(right_txt, 1) if right_txt else 0
+    cnt_s = " (%d/%d)" % (idx + 1, total)
+    cw = s.text_width(cnt_s, 1)
+    avail = 232 - 8 - (rw + 6 if rw else 0) - cw
+    name_max_w = max(32, avail)
+    disp_name = mq.text(s, loc_name, name_max_w) if mq is not None else fit_text(s, loc_name, name_max_w)
+    s.text(disp_name + cnt_s, 8, 5, s.GREEN, 1)
     if right_txt:
-        s.text(right_txt, 232 - s.text_width(right_txt, 1), 5, s.rgb(160, 160, 160), 1)
+        s.text(right_txt, 232 - rw, 5, s.rgb(160, 160, 160), 1)
     s.rect(0, 24, 240, 1, s.rgb(50, 50, 50), True)
 
 
-def _draw_main(s, loc, idx, total, wdata, msg):
+def _draw_main(s, loc, idx, total, wdata, msg, mq=None):
     s.clear()
+    if mq is not None:
+        mq.begin(("w_main", 0, idx, loc["name"]))
     updated = wdata.get("updated", "--:--") if wdata else "--:--"
-    _draw_header(s, loc["name"], idx, total, updated)
+    _draw_header(s, loc["name"], idx, total, updated, mq=mq)
 
     if not wdata:
         t1 = "データ未取得"
@@ -466,9 +474,11 @@ def _draw_main(s, loc, idx, total, wdata, msg):
     s.show()
 
 
-def _draw_hourly(s, loc, idx, total, wdata, msg):
+def _draw_hourly(s, loc, idx, total, wdata, msg, mq=None):
     s.clear()
-    _draw_header(s, loc["name"], idx, total, "時間別")
+    if mq is not None:
+        mq.begin(("w_main", 1, idx, loc["name"]))
+    _draw_header(s, loc["name"], idx, total, "時間別", mq=mq)
 
     if not wdata:
         t1 = "データ未取得"
@@ -510,9 +520,11 @@ def _draw_hourly(s, loc, idx, total, wdata, msg):
 def _pick_search_result(ctx, results, hl_bg):
     s = ctx.screen
     cursor = 0
+    mq = Marquee()
     dirty = True
     while True:
         if dirty and ctx.power.screen_on():
+            mq.begin(("w_pick", cursor))
             s.clear()
             s.text("検索結果を選択", 10, 6, s.GREEN, 1)
             cnt = "%d件" % len(results)
@@ -527,9 +539,11 @@ def _pick_search_result(ctx, results, hl_bg):
                 sel = (i == cursor)
                 if sel:
                     s.rect(6, y - 2, 228, 36, hl_bg, True)
-                s.text(item["name"], 12, y, s.GREEN if sel else s.WHITE, 1)
+                n_disp = mq.text(s, item["name"], 216) if sel else fit_text(s, item["name"], 216)
+                s.text(n_disp, 12, y, s.GREEN if sel else s.WHITE, 1)
                 if item["sub"]:
-                    s.text(item["sub"], 12, y + 17, s.rgb(170, 175, 185), 1)
+                    s_disp = mq.text(s, item["sub"], 216) if sel else fit_text(s, item["sub"], 216)
+                    s.text(s_disp, 12, y + 17, s.rgb(170, 175, 185), 1)
 
             h1 = "上下:選択 A:追加"
             h2 = "B / Y長押:戻る"
@@ -540,6 +554,7 @@ def _pick_search_result(ctx, results, hl_bg):
 
         e = ctx.input.poll()
         if e == "wake":
+            mq.reset()
             dirty = True
         elif e in ("back", "b"):
             return None
@@ -552,6 +567,9 @@ def _pick_search_result(ctx, results, hl_bg):
         elif e in ("a", "press"):
             r = results[cursor]
             return {"name": r["name"], "lat": r["lat"], "lon": r["lon"]}
+
+        if ctx.power.screen_on() and mq.tick():
+            dirty = True
         time.sleep_ms(15)
 
 
@@ -599,14 +617,20 @@ def _location_menu(ctx, locs, idx, hl_bg):
     )
     cursor = 0
     msg = ""
+    mq = Marquee()
     dirty = True
 
     while True:
         if dirty and ctx.power.screen_on():
+            cur_name = locs[idx]["name"]
+            mq.begin(("w_menu", idx, cur_name))
             s.clear()
             s.text("地点メニュー", 10, 6, s.GREEN, 1)
-            cur_name = locs[idx]["name"][:8]
-            s.text(cur_name, 230 - s.text_width(cur_name, 1), 6, s.rgb(160, 160, 160), 1)
+            max_w = 114
+            if s.text_width(cur_name, 1) <= max_w:
+                s.text(cur_name, 230 - s.text_width(cur_name, 1), 6, s.rgb(160, 160, 160), 1)
+            else:
+                s.text(mq.text(s, cur_name, max_w), 230 - max_w, 6, s.rgb(160, 160, 160), 1)
             s.rect(0, 25, 240, 1, s.rgb(50, 50, 50), True)
 
             for i, label in enumerate(opts):
@@ -629,6 +653,7 @@ def _location_menu(ctx, locs, idx, hl_bg):
 
         e = ctx.input.poll()
         if e == "wake":
+            mq.reset()
             dirty = True
         elif e in ("back", "b"):
             return idx, False, ""
@@ -681,8 +706,11 @@ def _location_menu(ctx, locs, idx, hl_bg):
                     if idx >= len(locs):
                         idx = len(locs) - 1
                     return idx, False, "地点を削除しました"
+            mq.reset()
             dirty = True
 
+        if ctx.power.screen_on() and mq.tick():
+            dirty = True
         time.sleep_ms(15)
 
 
@@ -692,6 +720,7 @@ def run(ctx):
     locs, idx, cache = _load_data(ctx)
     page = 0
     msg = ""
+    mq = Marquee()
     dirty = True
 
     key = _loc_key(locs[idx])
@@ -711,13 +740,14 @@ def run(ctx):
 
         if dirty and ctx.power.screen_on():
             if page == 0:
-                _draw_main(s, loc, idx, len(locs), wdata, msg)
+                _draw_main(s, loc, idx, len(locs), wdata, msg, mq=mq)
             else:
-                _draw_hourly(s, loc, idx, len(locs), wdata, msg)
+                _draw_hourly(s, loc, idx, len(locs), wdata, msg, mq=mq)
             dirty = False
 
         e = ctx.input.poll()
         if e == "wake":
+            mq.reset()
             dirty = True
         elif e == "back":
             _save_data(ctx, locs, idx, cache)
@@ -746,6 +776,7 @@ def run(ctx):
                 msg = "更新しました"
             else:
                 msg = err
+            mq.reset()
             dirty = True
         elif e == "b":
             ctx.input.clear()
@@ -762,6 +793,9 @@ def run(ctx):
                 elif err:
                     msg = err
             _save_data(ctx, locs, idx, cache)
+            mq.reset()
             dirty = True
 
+        if ctx.power.screen_on() and mq.tick():
+            dirty = True
         time.sleep_ms(15)
