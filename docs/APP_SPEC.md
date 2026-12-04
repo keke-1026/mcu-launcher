@@ -1,6 +1,6 @@
-# MCULauncher App Specification (v0.5 / tested on one device)
+# MCULauncher App Specification (v0.6 / tested on one device)
 
-> **Status:** Matches launcher v1.4 (build `MCU.261203.005.S`). Display, buttons, menu, and Wi-Fi HTTP requests have been tried on real hardware; network timing, free RAM, and battery use have not been measured yet. Function names, numbers, and rules may still change.
+> **Status:** Matches launcher v1.6 (build `MCU.261205.010.S`). Display, buttons, menu, and Wi-Fi HTTP requests have been tried on real hardware; network timing, free RAM, and battery use have not been measured yet. Function names, numbers, and rules may still change.
 > Project name: **MCULauncher** (repository: `mcu-launcher`). Raspberry Pi is a trademark of Raspberry Pi Ltd; this project is not affiliated with or endorsed by Raspberry Pi Ltd.
 
 Read only this document and write **one `.py` file** at `/apps/<app_name>.py`. Do not read or modify the launcher. (日本語版: [APP_SPEC.ja.md](APP_SPEC.ja.md))
@@ -12,12 +12,12 @@ Read only this document and write **one `.py` file** at `/apps/<app_name>.py`. D
 - **File layout:**
   - `/main.py` — launcher (do not edit)
   - `/config.py` — Wi-Fi, server URL, token (do not read or hardcode in apps)
-  - `/apps/<name>.py` — one file = one app (copy to add, delete to remove; files starting with `_` are ignored)
+  - `/apps/<name>.py` — one file = one app (copy or install via Store to add; delete via home edit menu, Store, or PC to remove; files starting with `_` are ignored)
 
 ## Required App Interface
 
-- `NAME: str` — menu label. The menu draws it at `size=2`, so up to 7 full-width (Japanese) or 15 half-width (ASCII) characters fit. Write it as a plain string literal on one line (`NAME = "Clock"`); the launcher reads it from the file text without importing the app.
-- `ICON: str` — optional dot-art icon, also a plain one-line string literal: `"<w>x<h>:<hex>"`. The data is 1 bit per pixel, rows from top to bottom, each row padded to whole bytes, most significant bit first (leftmost pixel). Up to 64x64; **32x32 is recommended** (128 bytes = 256 hex characters). Smaller icons are scaled up by whole numbers to fit a 64x64 area. Omit `ICON` to get a framed first letter of `NAME`.
+- `NAME: str` — menu label. On the 1x1 home screen it is drawn at `size=2`, so up to 7 full-width (Japanese) or 15 half-width (ASCII) characters fit cleanly; longer names fall back to `size=1` and auto-scroll (marquee) when selected (2x2 and 3x3 grid modes also truncate and marquee long names). Write it as a plain string literal on one line (`NAME = "Clock"`); the launcher reads it from the file text without importing the app.
+- `ICON: str` — optional dot-art icon, also a plain one-line string literal: `"<w>x<h>:<hex>"`. The data is 1 bit per pixel, rows from top to bottom, each row padded to whole bytes, most significant bit first (leftmost pixel). Up to 64x64; **32x32 is recommended** (128 bytes = 256 hex characters). Smaller icons are scaled up by whole numbers to fit a 64x64 area on 1x1 (and 32x32 on 2x2/3x3 grids, dock, and Store cards). Omit `ICON` to get a framed first letter of `NAME`.
 - `def run(ctx) -> None` — sole entry point. **Do not execute code at import time.**
 
 ## Allowed Imports & Constraints
@@ -79,20 +79,21 @@ The only API an app may use.
 - **Input during calls:** Input is **not read** while blocked; button presses during a call (including `"back"`) are **lost**, not queued.
 - **Required pattern:** Show a "sending" screen **before** calling `post_json` / `get_json`: either draw your own and call `show()`, or call `ctx.loading("...")`. Empty JSON such as `{}` is a valid success, so always check `is not None` (never truthiness).
 
-**System-oriented methods** (used by the Settings app; ordinary apps rarely need them; all block and lose input while running):
+**System-oriented methods** (used by the Settings app; ordinary apps rarely need them; blocking calls lose input while running):
 
 | Method | Specification |
 |---|---|
 | `scan_wifi() -> list[(ssid, rssi, auth)]` | Scan nearby access points, strongest first. Takes a few seconds |
 | `connect_now(ssid, password, timeout_ms=10000) -> bool` | Connect now and wait up to `timeout_ms`. The credentials are kept for reconnects |
 | `sync_time() -> bool` | Sync the clock with NTP now |
+| `set_hostname(name)` | Update the device hostname (ASCII names only) |
 | `current_ssid() -> str`, `wifi_state() -> "ok" \| "off"`, `wifi_rssi() -> int \| None`, `wifi_bars() -> 0..4` | Quick status (return immediately) |
 
 ### `ctx.storage` (Persistent Storage)
 
 - **`load(key, default=None) -> Any`**: Read a JSON-compatible value scoped to this app. Lists and dicts are returned as copies.
 - **`save(key, value) -> None`**: Write a JSON-compatible value. **Call only when the value has changed** (never every loop, to prevent flash wear). The launcher also skips identical writes. One app can store up to about 32 KB (32,768 bytes) in total; larger data raises `ValueError`.
-- Data is plain text in `/data/<app>.json`. Do not store secrets you would not want read from a PC.
+- Data is plain text in `/data/<app>.json`. Do not store secrets you would not want read from a PC. When the user uninstalls an app from the Store or home edit menu, they can choose to keep or delete its saved data.
 
 ### `ctx.time` (Clock)
 
@@ -109,7 +110,7 @@ The only API an app may use.
 
 ### `ctx.timer` and `ctx.sw` (Shared background timer and stopwatch)
 
-One timer and one stopwatch are shared by all apps and keep running when you leave an app. The launcher shows their state at the bottom of the home screen, and draws a pop-up over any screen when the timer ends.
+One timer and one stopwatch are shared by all apps and keep running when you leave an app. The launcher shows their state at the bottom of the 1x1 home screen (or top center in 2x2/3x3 grid mode), and draws a pop-up over any screen when the timer ends.
 
 | Object | Members |
 |---|---|
@@ -229,7 +230,7 @@ def run(ctx):
 
 - Real free RAM with the launcher running and the final single-allocation limit
 - Final network timeout and whether `"back"` should cancel pending calls
-- A text-input API in `ctx` (today the on-screen keyboard and passcode entry are launcher internals that the built-in apps import directly)
+- Exposing text input, passcode entry, and marquee helpers in `ctx` (today `launcher.keyboard`, `launcher.lock`, and `launcher.marquee` are launcher internals imported directly by built-in apps)
 - Whether to read buttons from a background timer so presses during `ctx.net` calls are queued instead of lost
 - Whether `ctx.power` brightness/idle control should be split into a separate "system" API
 - Encrypting or hashing the stored Wi-Fi password and passcode
