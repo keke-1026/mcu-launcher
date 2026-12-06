@@ -1,5 +1,6 @@
 import gc
 import os
+import sys
 import time
 
 try:
@@ -22,7 +23,6 @@ try:
 except ImportError:
     import json
 
-from launcher.keyboard import input_text
 from launcher.marquee import Marquee, fit_text
 from launcher.storage import Storage
 
@@ -30,10 +30,11 @@ NAME = "ストア"
 ICON = "32x32:0000000000000000000000000000000007ffffe00ffffff00ffffff00e718e701c718e381c718e381c618638186186181cf3cf381ffffff80ffffff00f9e79f00e0000700e0000700e0000700e0000700e0000700e0000700e0000700e0000700e0000700ffffff00ffffff007ffffe000000000000000000000000000000000"
 
 APPS_DIR = "/apps"
-DEFAULT_STORE_URL = "https://cdn.ke2.jp/file/catalog.json"
+DEFAULT_STORE_URL = "https://raw.githubusercontent.com/keke-1026/mcu-launcher/main/apps/catalog.json"
 HOME_CFG_PATH = "/data/home.json"
 INSTALLED_PATH = "/data/store_installed.json"
 DEFAULTS_PATH = "/data/store_defaults.json"
+CATALOG_TMP_PATH = "/data/_catalog.tmp"
 TABS = ("すべて", "ゲーム", "ツール", "管理")
 
 
@@ -69,6 +70,16 @@ def _save_json(path, data):
                 json.dump(data, f)
         except Exception:
             pass
+
+
+def _input_search(ctx, query):
+    gc.collect()
+    try:
+        from launcher.keyboard import input_text
+        return input_text(ctx, title="アプリ検索(空で解除)", initial=query, max_len=16, allow_jp=True)
+    finally:
+        sys.modules.pop("launcher.keyboard", None)
+        gc.collect()
 
 
 def _get_store_url():
@@ -280,25 +291,45 @@ def _stream_body(s, headers, on_chunk):
 
 
 def _http_get_json(url):
+    _ensure_data_dir()
+    gc.collect()
     s, headers = _open_http(url)
-    buf = bytearray()
+    total = [0]
     try:
-        def _collect(chunk):
-            if len(buf) + len(chunk) > 65536:
-                raise OSError("カタログ過大")
-            buf.extend(chunk)
-        _stream_body(s, headers, _collect)
+        with open(CATALOG_TMP_PATH, "wb") as f:
+            def _write(chunk):
+                if total[0] + len(chunk) > 65536:
+                    raise OSError("カタログ過大")
+                f.write(chunk)
+                total[0] += len(chunk)
+            _stream_body(s, headers, _write)
+    except Exception:
+        try:
+            os.remove(CATALOG_TMP_PATH)
+        except OSError:
+            pass
+        raise
     finally:
         try:
             s.close()
         except Exception:
             pass
+    s = None
+    headers = None
     gc.collect()
-    return json.loads(buf.decode("utf-8"))
+    try:
+        with open(CATALOG_TMP_PATH, "r") as f:
+            return json.load(f)
+    finally:
+        try:
+            os.remove(CATALOG_TMP_PATH)
+        except OSError:
+            pass
 
 
 def _http_download_file(url, dest_path, on_progress=None):
     tmp_path = dest_path + ".tmp"
+    gc.collect()
     s, headers = _open_http(url)
     cl_s = headers.get("content-length")
     try:
@@ -428,9 +459,12 @@ def _fetch_catalog(url):
 
     apps = []
     defaults = []
-    raw_apps = raw.get("apps", [])
+    raw_apps = raw.pop("apps", [])
+    raw = None
+    gc.collect()
     if isinstance(raw_apps, list):
-        for it in raw_apps:
+        while raw_apps:
+            it = raw_apps.pop(0)
             if not isinstance(it, dict):
                 continue
             aid = it.get("id", "")
@@ -469,6 +503,9 @@ def _fetch_catalog(url):
                 "default": is_def,
                 "locked": is_lck,
             })
+            it = None
+    raw_apps = None
+    gc.collect()
 
     if defaults:
         for req in ("settings", "store"):
@@ -789,6 +826,7 @@ def _draw_detail(ctx, app, st, cur_ver, locked, buttons, sel, dl_prog, msg, mq=N
 
 def _install_app(ctx, app, inst_map, on_progress=None):
     ctx.power.keep_awake(True)
+    gc.collect()
     try:
         dest = "%s/%s.py" % (APPS_DIR, app["id"])
         _http_download_file(app["url"], dest, on_progress=on_progress)
@@ -1012,12 +1050,13 @@ def run(ctx):
 
     def load_catalog():
         nonlocal store_name, apps, err_msg, msg, cursor, top, files_set
+        apps = []
+        gc.collect()
         files_set = _scan_installed_ids()
         if not ctx.net.connected():
-            apps = []
             err_msg = "Wi-Fiに接続してください"
             return
-        _draw_status_screen(ctx, "ストア", "カタログを取得中...", store_url)
+        _draw_status_screen(ctx, "ストア", "カタログを取得中...")
         try:
             store_name, apps = _fetch_catalog(store_url)
             err_msg = ""
@@ -1078,7 +1117,7 @@ def run(ctx):
             dirty = True
         elif e == "x":
             ctx.input.clear()
-            raw_q = input_text(ctx, title="アプリ検索(空で解除)", initial=query, max_len=16, allow_jp=True)
+            raw_q = _input_search(ctx, query)
             ctx.input.clear()
             if raw_q is not None:
                 query = raw_q.strip()

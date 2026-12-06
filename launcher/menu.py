@@ -769,7 +769,7 @@ def _draw_dock_content(s, dock_items, dock_idx, oy=0, swap_src=None, msg="", mq=
             if start > total - 3:
                 start = total - 3
 
-        cw, ch, gap = 68, 96, 8
+        cw, ch, gap = 70, 96, 4
         row_w = cw * vis + gap * (vis - 1)
         x0 = (s.width - row_w) // 2
         cy = 76 + oy
