@@ -144,6 +144,19 @@
       "desc": "いろいろな2048だぜ",
       "url": "apps/game2048.py",
       "icon": "32x32:00000000000000003ffe7ffc3ffe7ffc3ffe600c3ffe600c3ffe600c3ffe600c3ffe600c3ffe600c3ffe600c3ffe600c3ffe600c3ffe7ffc3ffe7ffc00000000000000003ffe7ffc3ffe7ffc30067ffc30067ffc3006783c3006783c3006783c3006783c3006783c30067ffc30067ffc3ffe7ffc3ffe7ffc0000000000000000"
+    },
+    {
+      "id": "dot_editor",
+      "name": "ドット絵",
+      "ver": "1.0.0",
+      "author": "keke",
+      "category": "ツール",
+      "size_kb": 10,
+      "default": false,
+      "locked": false,
+      "desc": "ドット絵がかけるぜ",
+      "url": "apps/dot_editor.py",
+      "icon": "32x32:00000000000000000000000000000e0000001f0000003f8000007fc00000f3e00001e1e00003c3c000078780000f0f00001e1e00003c3c000078780000f0f00001e1e00003c3c000078780000fcf00000ffe00001e7c07701c380770387007703fe000007f8007707e0007707800077000000000000000000000000000000000"
     }
   ]
 }
