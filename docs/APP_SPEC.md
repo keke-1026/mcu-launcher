@@ -1,6 +1,6 @@
 # MCULauncher App Specification (v0.6 / tested on one device)
 
-> **Status:** Matches launcher v1.6 (build `MCU.261205.010.S`). Display, buttons, menu, and Wi-Fi HTTP requests have been tried on real hardware; network timing, free RAM, and battery use have not been measured yet. Function names, numbers, and rules may still change.
+> **Status:** Matches launcher v1.6 (build `MCU.261206.002`). Display, buttons, menu, and Wi-Fi HTTP requests have been tried on real hardware; network timing, free RAM, and battery use have not been measured yet. Function names, numbers, and rules may still change.
 > Project name: **MCULauncher** (repository: `mcu-launcher`). Raspberry Pi is a trademark of Raspberry Pi Ltd; this project is not affiliated with or endorsed by Raspberry Pi Ltd.
 
 Read only this document and write **one `.py` file** at `/apps/<app_name>.py`. Do not read or modify the launcher. (日本語版: [APP_SPEC.ja.md](APP_SPEC.ja.md))
