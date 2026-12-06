@@ -4,11 +4,11 @@ A small launcher and app library for a Wi-Fi handheld gadget, written in MicroPy
 
 Wi-Fiつきの小さな携帯ガジェット向けの、MicroPython製ランチャーとアプリ集です。「1ファイル = 1アプリ」で、アプリの約束は短い1つの仕様書にまとまっています。人間でもAIでも、それを読むだけで新しいアプリを書けることを目指しています。
 
-> **Status: v1.6 (build `MCU.261205.010.S`) / early.**
-> Display, buttons, the launcher menu, Wi-Fi, and HTTP apps have been tried on one real device (Pico 2 WH + Pico-LCD-1.3). Recent additions (app store, home grid/folders/dock editing, marquee scrolling, control center, screenshots, album transfer) are implemented, but full test results are **not yet recorded**. Long-term free RAM behavior and battery use are **not yet measured**. Specifications and APIs may still change.
+> **Status: v1.6 (build `MCU.261206.002`) / early.**
+> Display, buttons, the launcher menu, Wi-Fi, HTTP apps, and the App Store have been tried on one real device (Pico 2 WH + Pico-LCD-1.3). Recent additions (home grid/folders/dock editing, marquee scrolling, control center, screenshots, album transfer, and low-RAM store optimizations) are implemented, but full test results are **not yet recorded**. Long-term free RAM behavior and battery use are **not yet measured**. Specifications and APIs may still change.
 >
-> **状態：v1.6（ビルド `MCU.261205.010.S`）／開発初期。**
-> 画面・ボタン・メニュー・Wi-Fi・HTTP連携アプリは、実機1台（Pico 2 WH + Pico-LCD-1.3）で動作を確認しました。直近で追加した機能（アプリストア、ホームのグリッド／フォルダ／ドック編集、マーキー表示、コントロールセンター、スクリーンショット、アルバム転送）は実装済みですが、全体の確認結果は**まだ記録していません**。長時間の空きRAM推移や電池の持ちも**まだ測っていません**。仕様やAPIは、今後変わる可能性があります。
+> **状態：v1.6（ビルド `MCU.261206.002`）／開発初期。**
+> 画面・ボタン・メニュー・Wi-Fi・HTTP連携アプリ・アプリストアは、実機1台（Pico 2 WH + Pico-LCD-1.3）で動作を確認しました。直近で追加した機能（ホームのグリッド／フォルダ／ドック編集、マーキー表示、コントロールセンター、スクリーンショット、アルバム転送、ストアの省メモリ対策）は実装済みですが、全体の確認結果は**まだ記録していません**。長時間の空きRAM推移や電池の持ちも**まだ測っていません**。仕様やAPIは、今後変わる可能性があります。
 
 <!-- TODO: Add a photo / short GIF of the device -->
 
@@ -39,13 +39,13 @@ Launcher features / ランチャーの機能:
 
 - **Home screen:** switchable 1x1 / 2x2 / 3x3 layout with 32x32 dot-art icons, Wi-Fi strength (top left), clock (top right), slide animation (can be turned off)
 - **Folders, reordering & app removal:** press the stick on the home screen or inside a folder to move apps into folders, rename or dissolve folders, swap icon positions, pin/unpin dock items, or uninstall apps (with a choice to keep or remove app data; protected apps are locked in `/data/home.json`)
-- **App Store (`apps/store.py`):** dark-themed store UI with category tabs, keyword search, icons, download progress bar, updates, uninstall, and default app restore from a catalog JSON (default `https://cdn.ke2.jp/file/catalog.json`; editable in Developer mode)
+- **App Store (`apps/store.py`):** dark-themed store UI with category tabs, keyword search, icons, download progress bar, updates, uninstall, default app restore from a catalog JSON (default `https://cdn.ke2.jp/file/catalog.json`; editable in Developer mode), and low-RAM loading (lazy keyboard import and temp-file JSON parsing)
 - **Auto-scrolling text (Marquee, `launcher/marquee.py`):** long truncated labels scroll horizontally after resting the cursor on them
 - Timer and stopwatch keep running in the background; the timer shows a pop-up when it ends
 - Lock screen with a passcode (4 or 6 digits), optional lock on auto-sleep
 - On-screen Japanese/English keyboard with a built-in help pop-up (`?` icon)
 - **Control Center** (press Up on the home screen): brightness, Wi-Fi reconnect, NTP sync, auto-sleep time, plus a large clock and the date
-- **Dock** (press Down on the home screen): Album, Settings, Sleep by default; customizable with pinned apps and reorderable
+- **Dock** (press Down on the home screen): Album, Settings, Sleep by default (4-character Japanese labels fit cleanly on one line); customizable with pinned apps and reorderable
 - **Screenshots** (hold Y, then press A): saved to the device (up to 9, raw RGB565), from any screen
 - **Album**: browse, preview, delete, and send screenshots to a phone or PC over a temporary Wi-Fi hotspot (QR codes for joining and for the page)
 - Japanese text (Misaki Gothic 8x8, drawn at 16x16), changeable device name, and changeable theme color
@@ -68,13 +68,13 @@ Launcher features / ランチャーの機能:
 
 1. Flash the MicroPython **Pico 2 W** build. Hold BOOTSEL, plug in USB, and copy the `.uf2` to the `RPI-RP2` drive. The drive disappears by itself after copying; that is normal.
 2. In Thonny, set the interpreter to "MicroPython (Raspberry Pi Pico)".
-3. Copy `config.example.py` to `config.py` and fill it in (the Wi-Fi can also be set later in the Settings app).
+3. Copy `config.example.py` to `config.py` and fill it in. Leave `WIFI_SSID = ""` and `WIFI_PASSWORD = ""` if you want to manage Wi-Fi only through the Settings app (and clear Wi-Fi cleanly on data reset). Do **not** delete `config.py` itself, as `main.py` imports it at boot.
 4. Upload to the **device root `/`**: `main.py`, `config.py`, `launcher/`, `apps/`, `data/`, `assets/`.
 5. Reset the board. The launcher starts automatically.
 
 1. MicroPythonの**Pico 2 W用**ビルドを書き込みます。BOOTSELを押しながらUSBをつなぎ、`RPI-RP2` ドライブに `.uf2` をコピーします。コピーが終わるとドライブが自然に消えますが、正常です。
 2. Thonnyのインタープリターを「MicroPython (Raspberry Pi Pico)」にします。
-3. `config.example.py` を `config.py` にコピーして、値を書きます（Wi-Fiは、あとで設定アプリからも変えられます）。
+3. `config.example.py` を `config.py` にコピーして、値を書きます。Wi-Fiを設定アプリだけで管理したい（データ初期化時にWi-Fiも未設定へ戻したい）場合は、`WIFI_SSID = ""`・`WIFI_PASSWORD = ""` の空文字にしてください。`main.py` が起動時に読み込むため、**`config.py` ファイル自体は消さないでください**。
 4. **ボードのルート `/`** に、`main.py`、`config.py`、`launcher/`、`apps/`、`data/`、`assets/` をアップロードします。
 5. ボードをリセットします。ランチャーが自動で起動します。
 
@@ -101,9 +101,9 @@ Launcher features / ランチャーの機能:
 
 ## Developer mode / 開発者モード
 
-In Settings, open the Info tab and press A on the **Build** row 7 times. A "Dev" tab appears with: releasing RAM (garbage collection), editing internal files on the device, changing the Store catalog URL, and resetting the Store URL to default. Editing files can break the launcher; keep a copy. (Data reset is in the Settings tab: it clears `/data/`, `/shots/`, and non-default apps while keeping default apps.)
+In Settings, open the Info tab and press A on the **Build** row 7 times. A "Dev" tab appears with: releasing RAM (garbage collection), editing internal files on the device, changing the Store catalog URL, and resetting the Store URL to default. Editing files can break the launcher; keep a copy. (Data reset is in the Settings tab: it clears `/data/`, `/shots/`, and non-default apps while keeping default apps. Note that if Wi-Fi credentials are written in `/config.py`, the device falls back to them after reset unless those fields are left empty.)
 
-設定アプリの「情報」タブで、「ビルド」の行で A を7回押すと、「開発」タブが出ます。RAM解放、内部ファイルの書き換え、ストアURLの変更、ストアURLの初期化ができます。ファイルを書き換えるとランチャーが動かなくなることがあるので、控えを取っておいてください。（データ初期化は「設定」タブにあり、デフォルトアプリを残したまま `/data/`・`/shots/`・追加アプリを消去して再起動します。）
+設定アプリの「情報」タブで、「ビルド」の行で A を7回押すと、「開発」タブが出ます。RAM解放、内部ファイルの書き換え、ストアURLの変更、ストアURLの初期化ができます。ファイルを書き換えるとランチャーが動かなくなることがあるので、控えを取っておいてください。（データ初期化は「設定」タブにあり、デフォルトアプリを残したまま `/data/`・`/shots/`・追加アプリを消去して再起動します。なお、`/config.py` にWi-Fi情報が書かれている場合は再起動後にそちらへフォールバックされるため、初期化時にWi-Fiもリセットしたい場合は `config.py` 側のWi-Fi欄を空にして運用してください。）
 
 ## Documentation / ドキュメント
 
@@ -142,9 +142,10 @@ In Settings, open the Info tab and press A on the **Build** row 7 times. A "Dev"
 
 ## Changes / 変更履歴
 
-**v1.6 (`MCU.261205.010.S`, 2026-12-05)**
+**v1.6 (`MCU.261206.002`, 2026-12-06)**
 - Added App Store (`apps/store.py`): dark Google Play-inspired layout, category tabs, keyword search, 32x32 icons, download progress bar, install/update/uninstall (keep or delete app data), default app restore, custom catalog URL in Developer mode
-- Added home screen grid modes (1x1 / 2x2 / 3x3), folders (create/move/rename/dissolve), icon reordering, dock customization, and app uninstall from the home/folder edit menu (`/data/home.json`)
+- Reduced Store peak RAM usage (`ENOMEM` mitigation): lazy-import and release `launcher.keyboard` on search, stream catalog downloads to `/data/_catalog.tmp` and parse JSON after closing TLS and running `gc.collect()`
+- Added home screen grid modes (1x1 / 2x2 / 3x3), folders (create/move/rename/dissolve), icon reordering, dock customization (widened dock cards so 4-character Japanese labels like アルバム / スリープ fit on one line without scrolling), and app uninstall from the home/folder edit menu (`/data/home.json`)
 - Added auto-scrolling marquee (`launcher/marquee.py`) across launcher and apps (home, store, settings, memo, QR maker, metronome, weather)
 - Added Othello (`apps/othello.py`), QR Maker (`apps/qr_maker.py`), Metronome (`apps/metronome.py`), and Dice (`apps/dice.py`)
 - Added customizable device name in Settings and updated data reset to preserve default apps while removing non-default apps, `/data/`, and `/shots/`
