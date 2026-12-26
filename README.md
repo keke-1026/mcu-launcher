@@ -1,5 +1,5 @@
 # MCULauncher
-# 注意 : 2026/12/26 を持って､更新を停止しました あとはAIとかに聞いて自分でアプリ追加してみてくれよな
+# 注意 : 2026/12/26 を持って､更新を停止しました あとはAIとかに聞いて自分でアプリ追加してみてくれよな (標準アプリはGitHubと自分のサーバー経由だからいつでもダウンロード可能だよ)
 
 A small launcher and app library for a Wi-Fi handheld gadget, written in MicroPython. One file = one app, and the app contract is short enough that a person (or an AI) can write a new app from a single spec document.
 
