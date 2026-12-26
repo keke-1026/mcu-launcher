@@ -118,7 +118,7 @@ Wi-Fiの接続を待たずにメニューが出る（オフラインで使える
 | `auto_sleep_lock`, `animation` | 真偽値 |
 | `passcode` | 4桁または6桁の数字の文字列（**平文**） |
 | `dev_mode` | 開発者モードが有効か |
-| `store_url` | アプリストアのカタログJSON URL。未設定ならストアはGitHubの `apps/catalog.json` を使う。開発者モードの初期化と開発タブの初期表示は `https://cdn.ke2.jp/file/catalog.json` |
+| `store_url` | アプリストアのカタログJSON URL（初期値は、GitHubの `apps/catalog.json`） |
 
 - **`/data/home.json`**: ホームの並び順とフォルダ構造（`home`）、ドック構成（`dock`）、削除保護リスト（`dock_locked`, `app_locked`）
 - **`/data/store_installed.json`**: ストア経由で導入・更新したアプリごとの導入済みバージョン

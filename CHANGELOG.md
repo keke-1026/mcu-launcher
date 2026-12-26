@@ -2,7 +2,8 @@
 
 Development stopped on 2026-12-26.
 
-## After v1.6.1 (2026-12-06, apps only)
+## After v1.6.1
+- 2026-12-26: Settings (Developer mode) now uses the same GitHub catalog URL as the Store
 - Added Dot Editor (`apps/dot_editor.py`, ドット絵) and listed it in the Store catalog
 
 ## v1.6.1 (`MCU.261206.005`, 2026-12-06)

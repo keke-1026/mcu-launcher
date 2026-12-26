@@ -7,7 +7,7 @@ A small launcher and app library for a Wi-Fi handheld gadget (Raspberry Pi Pico 
 > [!IMPORTANT]
 > **Development stopped on December 26, 2026.**
 > From here on, ask an AI and add your own apps ([how](#build-an-app-with-an-ai)).
-> The default apps are served from GitHub and the author's server, so you can download them any time.
+> The default apps are served from GitHub, so you can download them any time.
 
 **Final version: v1.6.1 (build `MCU.261206.005`)**
 
@@ -102,10 +102,7 @@ You can draw an icon in the Dot Editor and copy its `ICON` string from the trans
 
 In Settings, open the Info tab and press A on the **Build** row 7 times. The "Dev" tab offers RAM release, on-device file editing, and changing or resetting the Store catalog URL. Editing files can break the launcher, so keep a copy.
 
-**Store catalog URL**
-
-- With nothing configured, the Store uses [`apps/catalog.json`](apps/catalog.json) from this repository.
-- "Reset" in Developer mode sets `https://cdn.ke2.jp/file/catalog.json` (the author's server). The Dev tab also shows this URL initially.
+**Store catalog URL:** the default is [`apps/catalog.json`](apps/catalog.json) in this repository on GitHub. "Reset" in Developer mode returns to it.
 
 ## Documentation
 

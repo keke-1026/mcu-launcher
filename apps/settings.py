@@ -21,7 +21,7 @@ BRIGHTNESS_STEPS = (100, 75, 50, 25)
 IDLE_STEPS = (60, 180, 0, 30)
 GRID_STEPS = (1, 2, 3)
 
-DEFAULT_STORE_URL = "https://cdn.ke2.jp/file/catalog.json"
+DEFAULT_STORE_URL = "https://raw.githubusercontent.com/keke-1026/mcu-launcher/main/apps/catalog.json"
 STORE_DEFAULTS_PATH = "/data/store_defaults.json"
 FALLBACK_DEFAULT_APPS = ("settings", "store", "clock", "memo", "weather", "calc")
 
